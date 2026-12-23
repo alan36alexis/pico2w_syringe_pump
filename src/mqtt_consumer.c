@@ -25,8 +25,8 @@ typedef struct {
     float    battery_voltage_v;
     uint8_t  battery_pct;   // o POWER_PCT_UNKNOWN
     uint8_t  power_flags;   // POWER_FLAG_*
-    uint32_t free_heap_bytes;
-    uint8_t  mqtt_tx_drops;
+    uint8_t  tmc_uart_ok;
+    uint8_t  tmc_flags;     // Acumulados desde el último diag
 
     // Real-Time Hardware (Core 1)
     uint16_t frc_sens_raw;
@@ -77,6 +77,8 @@ static void apply_event(const SystemEvent_t *ev) {
         s_snap.motor_ena        = ev->payload.core1_hw.motor_ena;
         s_snap.motor_dir        = ev->payload.core1_hw.motor_dir;
         s_snap.motor_stallguard = ev->payload.core1_hw.motor_stallguard;
+        s_snap.tmc_uart_ok      = ev->payload.core1_hw.tmc_uart_ok;
+        s_snap.tmc_flags       |= ev->payload.core1_hw.tmc_flags;
         {
             float p_psi = (ev->payload.core1_hw.frc_sens_v > 0.05f) ?
                           ev->payload.core1_hw.frc_sens_v * 1.5f : 0.0f;
@@ -127,10 +129,6 @@ static void apply_event(const SystemEvent_t *ev) {
         s_snap.vin_sens_v        = ev->payload.power.battery_voltage_v;
         s_snap.vin_sens_raw      = (uint16_t)(ev->payload.power.battery_voltage_v / VIN_SENS_DIVIDER_RATIO *
                                                 VIN_SENS_ADC_MAX / VIN_SENS_ADC_VREF + 0.5f);
-        break;
-    case EV_SYS_HEAP_UPD:
-        s_snap.free_heap_bytes = ev->payload.sys_health.free_heap_bytes;
-        s_snap.mqtt_tx_drops   = ev->payload.sys_health.mqtt_tx_drops;
         break;
     default:
         break;
@@ -198,6 +196,35 @@ static void publish_state(void) {
     mqtt_client_publish_critical(topic_state(), buf, true);
 }
 
+// Se publica con cada EV_SYS_HEAP_UPD (system_diag.c).
+static void publish_diag(const SystemEvent_t *ev) {
+    static const struct { uint8_t flag; const char *name; } faults[] = {
+        {TMC_FLAG_OT_WARN, "ot_warn"}, {TMC_FLAG_OT_SHUT, "ot_shut"},
+        {TMC_FLAG_SHORT_A, "short_a"}, {TMC_FLAG_SHORT_B, "short_b"},
+        {TMC_FLAG_OPEN_A,  "open_a"},  {TMC_FLAG_OPEN_B,  "open_b"},
+        {TMC_FLAG_UV_CP,   "uv_cp"},   {TMC_FLAG_DRV_ERR, "drv_err"},
+    };
+    const DtoSysHealth_t *h = &ev->payload.sys_health;
+    char rssi[6] = "null";
+    char tmc[96] = "";
+    int n = 0;
+    if (h->wifi_rssi_dbm != WIFI_RSSI_UNKNOWN)
+        snprintf(rssi, sizeof(rssi), "%d", h->wifi_rssi_dbm);
+    for (size_t i = 0; i < sizeof(faults) / sizeof(faults[0]); i++) // Las 8 juntas ocupan 78
+        if (s_snap.tmc_flags & faults[i].flag)
+            n += snprintf(tmc + n, sizeof(tmc) - n, "%s\"%s\"", n ? "," : "", faults[i].name);
+
+    char buf[MQTT_MAX_PAYLOAD];
+    snprintf(buf, sizeof(buf),
+             "{\"uptime_s\":%lu,\"heap_min_free\":%lu,\"wifi_rssi\":%s,"
+             "\"mqtt_tx_drops\":%lu,\"mqtt_rx_drops\":%lu,"
+             "\"tmc_uart\":%u,\"tmc_faults\":[%s]}",
+             (unsigned long)(ev->timestamp_ms / 1000), (unsigned long)h->min_free_heap_bytes, rssi,
+             (unsigned long)h->mqtt_tx_drops, (unsigned long)h->mqtt_rx_drops,
+             (unsigned)s_snap.tmc_uart_ok, tmc);
+    if (mqtt_client_publish(topic_telemetry_diag(), buf)) s_snap.tmc_flags = 0;
+}
+
 static void publish_fsm_on_event(const SystemEvent_t *ev) {
     char buf[64];
     snprintf(buf, sizeof(buf),
@@ -242,6 +269,8 @@ static void publish_on_event(const SystemEvent_t *ev) {
         publish_state(); // Pudo cambiar mientras no había conexión
     else if (EV_IS_ALARM(ev->id))
         publish_alarm_on_event(ev);
+    else if (ev->id == EV_SYS_HEAP_UPD)
+        publish_diag(ev);
     else if (ev->id == EV_PWR_SHUTDOWN || ev->id == EV_PWR_OFF_BLOCKED)
         publish_power_info_on_event(ev);
 }

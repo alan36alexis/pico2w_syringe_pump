@@ -94,7 +94,7 @@ Corre en Core 0 con la prioridad más alta (Prioridad 4):
   - `EV_APP_SESSION_START`, `EV_APP_SESSION_UPD`, `EV_APP_SESSION_END`: Volumen infundido, volumen objetivo, tasa (mL/h) y tiempo transcurrido.
 * **Monitoreo del Sistema (`core0_main.c`):**
   - `EV_PWR_BATTERY_UPD`, `EV_PWR_MAINS_DETECT`: Nivel de batería y presencia de alimentación 220V.
-  - `EV_SYS_HEAP_UPD`: Diagnóstico de memoria RAM libre y marcas de agua.
+  - `EV_SYS_HEAP_UPD` (`system_diag.c`, cada 5 s): RAM libre mínima, señal Wi-Fi y descartes MQTT (`DtoSysHealth_t`).
   - `EV_SYS_CLI_READY`: Notificación de consola serial lista.
   - `EV_SYS_CALIBRATION_SAVED`: Notificación de escritura en Flash completada.
 
@@ -113,6 +113,7 @@ Corre en Core 0 con la prioridad más alta (Prioridad 4):
      - Retenida, por transición y al conectar: `bj/{id}/state`.
      - Cada 500 ms: `bj/{id}/telemetry/realtime` (hardware).
      - Cada 1000 ms: `bj/{id}/telemetry/session` (volumen, caudal, presión, avance).
+     - Cada 5000 ms: `bj/{id}/telemetry/diag` (al recibir `EV_SYS_HEAP_UPD`).
 3. **`HMI Consumer` (`src/hmi_consumer.c` — Tarea `HmiCons`):**
    - Cola: `g_hmi_q` (capacidad 16, activa con `ENABLE_TFT`).
    - Rol: Filtra mediante `is_hmi_relevant()` eventos ruidosos y actualiza `ui_state.c` y los widgets gráficos LVGL de la pantalla táctil de 4".

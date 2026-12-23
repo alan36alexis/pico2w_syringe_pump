@@ -48,6 +48,7 @@ bool mqtt_client_publish(const char *topic, const char *payload);
 bool mqtt_client_publish_critical(const char *topic, const char *payload, bool retain);
 void     mqtt_client_force_reconnect(void);
 uint32_t mqtt_get_tx_drops(void);
+uint32_t mqtt_get_rx_drops(void); // Comandos perdidos por cola llena
 
 #ifdef __cplusplus
 }

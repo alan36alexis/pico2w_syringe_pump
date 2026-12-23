@@ -31,8 +31,9 @@ El stack definido en [`docker/docker-compose.yml`](docker-compose.yml) orquesta 
 ### Contrato de Comunicación (Arquitectura EDA Multi-rate):
 * `bj/{id}/telemetry/realtime` (500 ms, QoS 0): Sensores de bajo nivel (`lsw`, `encoder`, `adc`, `pcal9555`, `motor`).
 * `bj/{id}/telemetry/session` (1000 ms, QoS 0): Infusión (`infused_ml`, `target_ml`, `rate_ml_h`, `elapsed_s`, `pressure_mmhg`, `position_mm`, `speed_ums`, `progress_pct`, `power_mode`, `charging`, `battery_pct`, `fsm_state`).
+* `bj/{id}/telemetry/diag` (5000 ms, QoS 0): Diagnóstico (memoria, señal Wi-Fi, descartes MQTT, fallas del TMC2209).
 * `bj/{id}/state` (Por cambio, QoS 1, retain): Estado actual de la FSM.
-* `bj/{id}/event` (Disparo, QoS 1): Transiciones FSM de Core 1 (0 a 20) y alarmas (`occ`, `bub`, `eot`, `drv`).
+* `bj/{id}/event` (Disparo, QoS 1): Transiciones FSM de Core 1 (0 a 20) y alarmas (`occ`, `bub`, `eot`, `drv`, `bat`, `mains`).
 * `bj/{id}/cmd` / `bj/{id}/cmd/ack` (Disparo, QoS 1): Comandos con envelope `{"cid": N, "cmd": "..."}` y acuses de recibo.
 * `bj/{id}/status` (LWT retain, QoS 1): Presencia del equipo (`online` / `offline`).
 * `bj/{id}/sim_fault` (Disparo, QoS 0): Inyección controlada de fallas físicas al simulador.
@@ -138,7 +139,7 @@ docker compose logs -f
      * **Monitor:** Badge de conexión, caudal instantáneo, curva de presión hidráulica a 2 Hz, estadísticas de infusión y pastillas de alarmas.
      * **Control:** Mando de la máquina de estados FSM (`fsm_home`, `fsm_search`, `fsm_dispense`), parada de emergencia y disparo de fallas.
      * **Terminal:** Consola interactiva Pub-Sub MQTT (ícono `>_`). Permite suscribirse con patrones (`bj/#`, `bj/+/event`, etc.), filtrar payloads, ver el stream en tiempo real con marcas de tiempo y publicar comandos o fallas.
-     * **Real-time:** Vista de depuración con todos los datos de la bomba seleccionada: hardware (finales de carrera, encoder, ADC, `PCAL9555`, TMC2209), infusión, energía, estado, alarmas, último comando, eventos recientes y el último mensaje crudo de cada tópico.
+     * **Real-time:** Vista de depuración con todos los datos de la bomba seleccionada: hardware (finales de carrera, encoder, ADC, `PCAL9555`, TMC2209), infusión, energía, diagnóstico, estado, alarmas, último comando, eventos recientes y el último mensaje crudo de cada tópico.
      * **Gráficos:** Panel de tendencias históricas de los 3 canales ADC (`FRC_SENS`, `BUB_SENS`, `VIN_SENS`) con ventana deslizante de 1 hora (60 minutos) y botón de retorno rápido a Real-time. Accesible también desde el botón **Gráficos** de la tarjeta ADC.
 
 ---
@@ -155,6 +156,7 @@ mosquitto_sub -h localhost -t "bj/+/telemetry/#" -v
 **Resultado esperado:**
 * Cada 500 ms verás mensajes en `telemetry/realtime` con sensores y hardware.
 * Cada 1000 ms verás mensajes en `telemetry/session` con volumen, caudal, presión y avance.
+* Cada 5000 ms verás mensajes en `telemetry/diag` con memoria, señal Wi-Fi, descartes y fallas del TMC2209.
 
 ---
 

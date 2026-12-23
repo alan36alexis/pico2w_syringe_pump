@@ -38,7 +38,7 @@ El kernel de FreeRTOS en el Core 0 administra las tareas de red, telemetría, co
 | `Init` | `task_init` | 2 | 1024 w (4096 B) | [`src/core0_main.c`](src/core0_main.c) | Transitoria (autoeliminación) | Carga config de Flash, sincroniza umbrales ADC/anti-bolus/calibración con Core 1, inicializa I2C/PCAL9555 y Wi-Fi CYW43, lanza `MQTT_Task` y `WiFi_Keepalive`, y se destruye (`vTaskDelete`). |
 | `MQTT_Rx` | `mqtt_rx_task` | 2 | 1024 w (4096 B)<br>*(MINIMAL × 8)* | Def: [`src/mqtt_client.c`](src/mqtt_client.c)<br>Crea: [`src/core0_main.c`](src/core0_main.c) | Activa | Procesa cola de mensajes MQTT entrantes, desempaqueta envelope JSON (`{"cid":N,"cmd":"..."}`), ejecuta el comando mediante el despachador unificado y emite ACK QoS 1. |
 | `MQTT_Task` | `mqtt_client_task` | 2 | 512 w (2048 B)<br>*(MINIMAL × 4)* | Def: [`src/mqtt_client.c`](src/mqtt_client.c)<br>Crea: [`src/core0_main.c`](src/core0_main.c) | Activa (lanzada por `Init`) | Inicializa el cliente lwIP MQTT, configura tópicos del dispositivo, gestiona la conexión con el broker y publica presencia online/LWT. |
-| `MqttCons` | `task_mqtt_consumer` | 2 (`MQTT_CONS_PRIORITY`) | 768 w (3072 B)<br>*(MINIMAL × 6)* | [`src/mqtt_consumer.c`](src/mqtt_consumer.c) | Activa | Consumidor EDA: mantiene el snapshot del sistema y publica telemetría periódica multi-rate (`realtime` 500 ms, `session` 1 s), el estado retenido y los eventos de FSM o alarma. |
+| `MqttCons` | `task_mqtt_consumer` | 2 (`MQTT_CONS_PRIORITY`) | 768 w (3072 B)<br>*(MINIMAL × 6)* | [`src/mqtt_consumer.c`](src/mqtt_consumer.c) | Activa | Consumidor EDA: mantiene el snapshot del sistema y publica telemetría periódica multi-rate (`realtime` 500 ms, `session` 1 s, `diag` 5 s), el estado retenido y los eventos de FSM o alarma. |
 | `HmiCons` | `task_hmi_consumer` | 2 (`HMI_CONS_PRIORITY`) | 512 w (2048 B)<br>*(MINIMAL × 4)* | [`src/hmi_consumer.c`](src/hmi_consumer.c) | Activa | Consumidor EDA: actualiza el snapshot del estado clínico de UI (`ui_state`) y despacha eventos a widgets LVGL. |
 | `TFT` | `task_tft` | 2 (`tskIDLE_PRIORITY + 2`) | 2048 w (8192 B) | [`src/core0_main.c`](src/core0_main.c) | Condicional (`ENABLE_TFT`) | Ciclo principal de visualización TFT y motor LVGL: inicializa display ST7796, ejecuta `modulo_tft_run_once()` cada 5 ms y actualiza widgets interactivos. |
 | `CLI` | `task_cli` | 1 | 768 w (3072 B)<br>*(MINIMAL × 6)* | [`src/core0_main.c`](src/core0_main.c) | Activa | Línea de comandos por consola serie (UART/USB CDC): lectura no bloqueante de caracteres, soporte de retroceso/eco y envío a `cmd_dispatch_string()`. |
@@ -47,6 +47,7 @@ El kernel de FreeRTOS en el Core 0 administra las tareas de red, telemetría, co
 | `IO_Expander` | `task_io_expander` | 1 | 384 w (1536 B)<br>*(MINIMAL × 3)* | Def: [`src/io_expander.c`](src/io_expander.c)<br>Crea: [`src/io_expander.c`](src/io_expander.c) | Activa (si PCAL9555 responde) | Sondeo I2C a 20 Hz con debounce de 100 ms de pulsadores de hardware (Play/Stop, Bolo, encendido/apagado), verificación acústica inicial del buzzer (2 beeps) y emisión de `EV_ACT_IO_EXP_INPUT`. |
 | `MockPCAL` | `task_mock_pcal9555` | 1 | 256 w (1024 B) | [`src/mock_pcal9555.c`](src/mock_pcal9555.c) | Solo si el PCAL9555 no responde | Emite entradas simuladas del expansor para operar sin el hardware. |
 | `CmdExample` | `task_example_internal_cmd` | 1 | 256 w (1024 B)<br>*(MINIMAL × 2)* | [`src/core0_main.c`](src/core0_main.c) | Activa | Tarea de prueba interna: inicializa parámetros clínicos de jeringa (`Pump_Init`, `Pump_SelectSyringe`) y permanece en reposo periódico. |
+| `SysDiag` | `task_system_diag` | 1 | 512 w (2048 B)<br>*(MINIMAL × 4)* | [`src/system_diag.c`](src/system_diag.c) | Activa (lanzada por `Init`) | Emite cada 5 s memoria, señal Wi-Fi y descartes MQTT (`EV_SYS_HEAP_UPD`). |
 | `SysMon` | `task_system_monitor` | 1 | 384 w (1536 B)<br>*(MINIMAL × 3)* | [`src/core0_main.c`](src/core0_main.c) | Condicional (`ENABLE_SYS_HEALTH_MONITOR`) | Diagnóstico de salud: lee la temperatura interna del micro vía ADC e imprime el *High Water Mark* (stack libre mínimo histórico) de cada tarea FreeRTOS activa. |
 
 #### Tareas del Kernel de FreeRTOS
@@ -204,8 +205,9 @@ Ver [`ai_comm/MQTT_CONTRACT.md`](ai_comm/MQTT_CONTRACT.md) para el contrato comp
 | `bj/{id}/cmd/ack` | 1 | No | `{"cid":N,"result":"accepted"\|"rejected"}`, con `reason` si se rechaza |
 | `bj/{id}/telemetry/realtime` | 0 | No | LSW, encoder, ADC, PCAL9555 y motor cada 500 ms |
 | `bj/{id}/telemetry/session` | 0 | No | Volumen, caudal, presión, posición, avance y energía cada 1 s (**volúmenes y caudal aún en 0**) |
+| `bj/{id}/telemetry/diag` | 0 | No | Memoria, señal Wi-Fi, descartes MQTT y fallas del TMC2209 cada 5 s |
 | `bj/{id}/state` | 1 | Sí | Estado actual de la FSM, por cambio y al conectar |
-| `bj/{id}/event` | 1 | No | Transiciones FSM y alarmas (hoy solo `bub` y `drv`) |
+| `bj/{id}/event` | 1 | No | Transiciones FSM, alarmas (hoy `bub`, `drv`, `bat` y `mains`) e info de apagado |
 
 **Suscripción recomendada en Node-RED:**
 ```

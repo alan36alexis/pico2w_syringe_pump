@@ -31,6 +31,7 @@ El contrato define el objetivo común. El simulador cubre más que el firmware; 
 |--------|:---:|:------:|:-----------------:|:---------:|-----------|
 | `bj/{device_id}/telemetry/realtime` | 0 | No | 500 ms (2 Hz) | Pico / Sim → Dashboard | Monitoreo bajo nivel de sensores, ADC, PCAL9555 y TMC2209 |
 | `bj/{device_id}/telemetry/session` | 0 | No | 1000 ms (1 Hz) | Pico / Sim → Dashboard | Datos clínicos y cinemática: volumen, caudal, presión, avance |
+| `bj/{device_id}/telemetry/diag`    | 0 | No | 5000 ms (0.2 Hz) | Pico / Sim → Dashboard | Diagnóstico: memoria, Wi-Fi, descartes MQTT y fallas del TMC2209 |
 | `bj/{device_id}/state`             | 1 | **Sí** | Por cambio y al conectar | Pico / Sim → Dashboard | Estado actual de la FSM |
 | `bj/{device_id}/event`             | 1 | No | Por evento | Pico / Sim → Dashboard | Transiciones de la FSM (Core 1) y alarmas IEC 60601-1-8 |
 | `bj/{device_id}/status`            | 1 | **Sí** | Conexión / LWT | Pico / Broker → Dashboard | Presencia del dispositivo (`online` / `offline`) |
@@ -161,6 +162,36 @@ Publicado cada **1000 ms** (1 Hz) con QoS 0. Reúne todo lo que necesita una pan
 | `power_mode` | string | — | `line` (red), `battery` o `unknown` (sin medición válida, p. ej. placa sin PCAL9555) |
 | `charging` | int (0/1) | — | 1 = cargando (solo con red) |
 | `battery_pct` | int o `null` | % | Carga estimada por el firmware (`power_logic.c`). `null` con red: la tensión medida no es la de la batería |
+
+### C. Diagnóstico: `bj/{device_id}/telemetry/diag`
+Publicado cada **5000 ms** con QoS 0. Es para depuración: no indica si la telemetría está al día.
+
+```json
+{
+  "uptime_s": 3725,
+  "heap_min_free": 98304,
+  "wifi_rssi": -58,
+  "mqtt_tx_drops": 0,
+  "mqtt_rx_drops": 0,
+  "tmc_uart": 1,
+  "tmc_faults": ["ot_warn"]
+}
+```
+
+| Campo | Tipo | Unidad | Descripción |
+|-------|------|--------|-------------|
+| `uptime_s` | int | s | Tiempo desde el arranque; si retrocede, el equipo se reinició |
+| `heap_min_free` | int | bytes | RAM que `malloc` nunca llegó a usar: mínimo histórico libre, no la libre en este instante |
+| `wifi_rssi` | int o `null` | dBm | Señal medida; `null` si no se pudo leer |
+| `mqtt_tx_drops` | int | — | Mensajes salientes descartados desde el arranque |
+| `mqtt_rx_drops` | int | — | Comandos entrantes perdidos por cola llena |
+| `tmc_uart` | int (0/1) | — | 1 = el TMC2209 respondió por UART al iniciar. Con 0, `tmc_faults` no es válido |
+| `tmc_faults` | lista | — | Fallas vistas desde el `diag` anterior: `ot_warn`, `ot_shut`, `short_a`, `short_b`, `open_a`, `open_b`, `uv_cp`, `drv_err` |
+
+`open_a` y `open_b` pueden aparecer en falso con el motor detenido o a baja velocidad.
+
+Las fallas del TMC2209 durante la operación solo se informan aquí: no generan una alarma en `event`. El dashboard
+muestra `DRV` a partir de `tmc_faults`, salvo que solo haya `open_a` u `open_b`.
 
 ---
 
@@ -329,6 +360,8 @@ Publicado con **QoS 0** durante pruebas unitarias, de integración o validación
 | `fault_clear` | `fault_clear` | Restablece las presiones normales, limpia las alarmas activas y cancela todos los overrides de sensores. |
 | `sim_vin,<volts>` | `sim_vin,11.5` | Sobreescribe la lectura de batería/cargador en voltios reales. Permite verificar advertencias de batería baja (<12V) o carga completa (16.8V). |
 | `sim_pcal,<pin>,<val>` | `sim_pcal,sw_detect_n,1` | Sobreescribe una entrada del expansor PCAL9555 (`sw_play_stop`, `sw_bolus`, `sw_detect_n`, `chrg_status`, `batt_install`). Permite probar el pulsador de encendido/apagado. |
+| `sim_tmc,<falla>[,<falla>]` | `sim_tmc,ot_warn` | Informa fallas del TMC2209 en `telemetry/diag`. No cambia el estado de la FSM. |
+| `sim_rssi,<dbm>` | `sim_rssi,-80` | Sobreescribe la señal Wi-Fi (`0` = sin dato). |
 | `sim_lsw,<pin>,<val>` | `sim_lsw,start,1` | Sobreescribe los finales de carrera físicos (`start` o `end`) con 0 (libre) o 1 (activado). |
 
 ---

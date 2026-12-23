@@ -313,6 +313,8 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-23)
 [x] Telemetría Multi-Rate en Tiempo Real:
     - 'telemetry/realtime' (2 Hz: PCAL9555, ADC, encoder y drivers) y
       'telemetry/session' (1 Hz: volumen, caudal, presión, avance).
+    - 'telemetry/diag' (cada 5 s: memoria, señal Wi-Fi, descartes MQTT y fallas del
+      TMC2209). Probado con el simulador; falta validarlo en hardware.
     - Estado actual retenido en 'bj/{device_id}/state'.
     - Colas de salida separadas: la telemetría no desplaza alarmas, estado ni ACK.
     - Mecanismo Anti-Bufferbloat: descarte del paquete más antiguo

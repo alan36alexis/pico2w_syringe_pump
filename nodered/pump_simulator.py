@@ -6,6 +6,7 @@ Replica el comportamiento del firmware pico2w_syringe_pump bajo el contrato MQTT
 moderno multi-rate (EDA):
   - bj/{device_id}/telemetry/session  (QoS 0, 1000 ms)
   - bj/{device_id}/telemetry/realtime (QoS 0, 500 ms)
+  - bj/{device_id}/telemetry/diag     (QoS 0, 5000 ms)
   - bj/{device_id}/state              (QoS 1, retain: estado FSM actual)
   - bj/{device_id}/event              (QoS 1, por disparo: FSM transitions y alarmas)
   - bj/{device_id}/status             (QoS 1, retain: online/offline)
@@ -74,8 +75,10 @@ KVO_FLOW_RATE_MLH = 1.0
 # Períodos de telemetría multi-rate EDA (ms)
 PERIOD_REALTIME_MS = 500
 PERIOD_SESSION_MS  = 1000
+PERIOD_DIAG_MS     = 5000
 SIM_TICK_MS        = 100
 
+TMC_FAULTS = ("ot_warn", "ot_shut", "short_a", "short_b", "open_a", "open_b", "uv_cp", "drv_err")
 VIN_NOMINAL_V = 15.6  # Batería 4S, ~3,9 V por celda
 
 MMHG_TO_PSI = 0.0193368
@@ -175,6 +178,8 @@ class PumpContext:
     override_lsw_end:         Optional[int] = None
     override_vin:             Optional[float] = None
     power_mode:               str        = "battery"
+    tmc_faults:               list       = field(default_factory=list)
+    wifi_rssi:                Optional[int] = -58
 
 # ---------------------------------------------------------------------------
 # Modelo de Presión
@@ -223,6 +228,7 @@ class SyringePumpSimulator:
         self._lock = threading.Lock()
 
         self._ctx = PumpContext()
+        self._t_start = time.monotonic()
         self._syringe = SyringeProfile(diam_mm, cap_ml)
         self._syringe_area_mm2 = self._calc_area(diam_mm)
         self._pressure_model = PressureModel()
@@ -395,6 +401,18 @@ class SyringePumpSimulator:
                 f'"progress_pct":{ctx.progress_pct:.1f},'
                 f'"power_mode":"{mode}","charging":{charging},"battery_pct":{pct}}}'
             )
+
+    def get_diag_json(self) -> str:
+        with self._lock:
+            return json.dumps({
+                "uptime_s": int(time.monotonic() - self._t_start),
+                "heap_min_free": 98304,
+                "wifi_rssi": self._ctx.wifi_rssi,
+                "mqtt_tx_drops": 0,
+                "mqtt_rx_drops": 0,
+                "tmc_uart": 1,
+                "tmc_faults": list(self._ctx.tmc_faults)
+            })
 
     def get_state_json(self) -> str:
         with self._lock:
@@ -646,6 +664,8 @@ class SyringePumpSimulator:
                 self._ctx.override_lsw_start = None
                 self._ctx.override_lsw_end = None
                 self._ctx.override_vin = None
+                self._ctx.tmc_faults = []
+                self._ctx.wifi_rssi = -58
                 self._ctx.pcal_inputs = {
                     "sw_play_stop": 1,
                     "sw_bolus": 1,
@@ -663,6 +683,21 @@ class SyringePumpSimulator:
                 with self._lock:
                     self._ctx.override_vin = val
                 log.info(f"[{self.device_id}] SIM: VIN_SENS override -> {val:.2f}V")
+            except ValueError:
+                pass
+
+        elif cmd.startswith("sim_tmc,"):
+            faults = [f for f in cmd[8:].split(",") if f in TMC_FAULTS]
+            with self._lock:
+                self._ctx.tmc_faults = faults
+            log.info(f"[{self.device_id}] SIM: fallas TMC2209 -> {faults}")
+
+        elif cmd.startswith("sim_rssi,"):
+            try:
+                val = int(cmd[9:])
+                with self._lock:
+                    self._ctx.wifi_rssi = val if val < 0 else None
+                log.info(f"[{self.device_id}] SIM: RSSI -> {val}")
             except ValueError:
                 pass
 
@@ -733,6 +768,7 @@ class PumpMQTTClient:
 
         # Tópicos modernos EDA
         self.topic_realtime  = f"bj/{self._id}/telemetry/realtime"
+        self.topic_diag      = f"bj/{self._id}/telemetry/diag"
         self.topic_state     = f"bj/{self._id}/state"
         self.topic_session   = f"bj/{self._id}/telemetry/session"
         self.topic_event     = f"bj/{self._id}/event"
@@ -825,6 +861,7 @@ class PumpMQTTClient:
         """Telemetría periódica: realtime (500 ms) y session (1000 ms)"""
         t_realtime = 0.0
         t_session  = 0.0
+        t_diag     = 0.0
 
         while not self._stop_event.is_set():
             now = time.time()
@@ -839,6 +876,11 @@ class PumpMQTTClient:
                 if now - t_session >= (PERIOD_SESSION_MS / 1000.0):
                     self._client.publish(self.topic_session, self.sim.get_session_json(), qos=0)
                     t_session = now
+
+                # Diagnóstico (5000 ms)
+                if now - t_diag >= (PERIOD_DIAG_MS / 1000.0):
+                    self._client.publish(self.topic_diag, self.sim.get_diag_json(), qos=0)
+                    t_diag = now
 
             time.sleep(0.05)
 

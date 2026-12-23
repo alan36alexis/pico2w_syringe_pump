@@ -63,6 +63,7 @@ src/                    ← .c del firmware
   ui_actions.c          ← callbacks de la UI (EEZ) → cmd_dispatch_string()
   ModuloTFT.c, display_driver.c, touch_driver.c, encoder_driver.c ← hardware de la UI
   i2c_bus.c, pcal9555.c, io_expander.c ← bus I2C0 y expansor PCAL9555
+  system_diag.c         ← diagnóstico periódico (memoria, Wi-Fi, descartes MQTT)
   mock_pcal9555.c       ← emulación del expansor si no responde
   power_manager.c       ← encendido (latch OFF_CNTL), monitoreo de VBUS y apagado
   power_logic.c         ← umbrales de batería y pulsador (lógica pura, testeable en host)
@@ -172,6 +173,7 @@ Tareas creadas en `core0_main.c` (y por los `*_start()` de cada módulo):
 | `MqttCons` / `HmiCons` | Consumers MQTT y HMI | 2 |
 | `IO_Expander` / `MockPCAL` | Sondeo del PCAL9555 o su emulación | 1 |
 | `CmdExample` | Inicializa `syringe_pump_api` (prueba interna) | 1 |
+| `SysDiag` | Emite memoria, señal Wi-Fi y descartes MQTT cada 5 s | 1 |
 | `SysMon` | Salud del sistema (deshabilitado: `ENABLE_SYS_HEALTH_MONITOR` comentado) | 1 |
 | `Blinky`, `WiFi_Keepalive` | Housekeeping | 1 |
 | `UI_Input`, `TFT` | Solo con `ENABLE_TFT`: `TFT` renderiza y lee el touch; `UI_Input` está vacía | 2–3 |
@@ -263,7 +265,8 @@ bj/{id}/event       QoS 1             transiciones FSM {"type":"state","from":N,
                                       alarmas ("bub", "drv", "bat", "mains")
                                       e info de apagado (power_off_*)
 bj/{id}/telemetry/realtime  QoS 0     hardware (500 ms)                       ┐ publicados por
-bj/{id}/telemetry/session   QoS 0     clínico: volumen, caudal, presión (1 s) ┘ mqtt_consumer
+bj/{id}/telemetry/session   QoS 0     clínico: volumen, caudal, presión (1 s) │ mqtt_consumer
+bj/{id}/telemetry/diag      QoS 0     memoria, Wi-Fi, descartes, TMC (5 s)    ┘
 ```
 
 Payloads de comandos = los mismos strings de la CLI (ver tabla del README).

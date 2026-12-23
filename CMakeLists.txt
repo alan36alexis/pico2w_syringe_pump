@@ -106,6 +106,7 @@ add_executable(pico2w_syringe_pump
     src/mock_pcal9555.c
     src/power_logic.c
     src/power_manager.c
+    src/system_diag.c
     ${UI_SOURCES}
     ${EEZ_SOURCES}
 )

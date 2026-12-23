@@ -5,6 +5,7 @@
 #include "serial_consumer.h"
 #include "system_queues.h"
 #include "power_manager.h"
+#include "system_diag.h"
 
 // Descomentar o comentar esta linea para habilitar/deshabilitar el monitoreo de
 // salud del sistema
@@ -449,6 +450,8 @@ static void task_init(void *params) {
   xTaskCreate(mqtt_client_task, "MQTT_Task", configMINIMAL_STACK_SIZE * 4, NULL,
               2, NULL);
 
+  system_diag_start();
+
   xTaskCreate(wifi_keepalive_task, "WiFi_Keepalive", 1024 * 2, NULL, 1, &s_wifi_task_handle);
 
   // Elimino la tarea para liberar recursos tras una única ejecución
@@ -555,24 +558,9 @@ static void task_system_monitor(void *params) {
     // Formula para RP2040: T = 27 - (V - 0.706) / 0.001721
     float temp_c = 27.0f - (voltage - 0.706f) / 0.001721f;
 
-    // 2. Lectura de Heap Global FreeRTOS
-    // Al usar heap_3.c, FreeRTOS usa el malloc estandar de stdlib y no tiene
-    // metricas de xPortGetFreeHeapSize activas de forma nativa sin mallinfo.
-    uint32_t free_heap = 0;
-    uint32_t min_free_heap = 0;
-
-    // 3. Imprimir marcas de agua del stack por tarea en UART
+    // 2. Imprimir marcas de agua del stack por tarea en UART
     printf("\n--- System Health ---\n");
     printf("CPU Temp : %.2f C\n", temp_c);
-    // printf("Free Heap: %u bytes (Min: %u bytes)\n", free_heap,
-    // min_free_heap);
-
-    CORE0_EMIT(EV_SYS_HEAP_UPD, sys_health, ((DtoSysHealth_t){
-        .free_heap_bytes = free_heap,
-        .min_ever_heap_bytes = min_free_heap,
-        .mqtt_tx_drops = (uint8_t)mqtt_get_tx_drops(),
-        .mqtt_rx_drops = 0
-    }));
 
     // Obtener y mostrar el High Water Mark de cada tarea (stack restante minimo
     // historico en words)

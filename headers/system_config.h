@@ -154,6 +154,8 @@
 #define PCAL9555_PULL_SEL_DEFAULT 0xFFFFu // 1 = Pull-up interno 100k
 #define PCAL9555_OUTPUTS_DEFAULT 0x0000u  // Todas las salidas apagadas en boot
 
+#define SYSTEM_DIAG_PERIOD_MS 5000 // Memoria, Wi-Fi y descartes MQTT
+
 // --- Gestion de energia (ver ai_comm/pinout.txt y TODO_notes.txt seccion 7) ---
 // Divisor 100k (serie) / 10k (a masa): VADC = VBUS / 11
 #define VIN_SENS_DIVIDER_RATIO 11.0f

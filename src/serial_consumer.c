@@ -403,10 +403,11 @@ static void format_event(const SystemEvent_t *ev, char *buf, size_t len) {
     // System health
     case EV_SYS_HEAP_UPD:
         if (!log_filter_is_enabled("SYS")) return;
-        fmt_msg(buf, len, ev->timestamp_ms, "SYS", "heap=%u min=%u drop_tx=%u",
-                (unsigned)ev->payload.sys_health.free_heap_bytes,
-                (unsigned)ev->payload.sys_health.min_ever_heap_bytes,
-                ev->payload.sys_health.mqtt_tx_drops);
+        fmt_msg(buf, len, ev->timestamp_ms, "SYS", "heap_min=%u drop_tx=%u drop_rx=%u rssi=%d",
+                (unsigned)ev->payload.sys_health.min_free_heap_bytes,
+                (unsigned)ev->payload.sys_health.mqtt_tx_drops,
+                (unsigned)ev->payload.sys_health.mqtt_rx_drops,
+                ev->payload.sys_health.wifi_rssi_dbm);
         break;
     case EV_SYS_HEARTBEAT:
         if (!log_filter_is_enabled("SYS")) return;

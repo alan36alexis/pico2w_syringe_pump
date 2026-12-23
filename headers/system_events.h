@@ -174,11 +174,13 @@ typedef struct {
 } DtoPower_t;
 
 typedef struct {
-    uint32_t free_heap_bytes;
-    uint32_t min_ever_heap_bytes;
-    uint8_t  mqtt_tx_drops;
-    uint8_t  mqtt_rx_drops;
+    uint32_t min_free_heap_bytes; // Mínimo histórico de RAM libre
+    uint32_t mqtt_tx_drops;       // Acumulados desde el arranque
+    uint32_t mqtt_rx_drops;
+    int8_t   wifi_rssi_dbm;       // o WIFI_RSSI_UNKNOWN
 } DtoSysHealth_t;
+
+#define WIFI_RSSI_UNKNOWN 0
 
 typedef struct {
     int32_t max_encoder_count;
@@ -202,6 +204,8 @@ typedef struct {
     uint8_t  lsw_end;         // 1=activo (fin),  0=libre
     uint8_t  motor_ena;       // 1=habilitado,    0=libre
     uint8_t  motor_dir;       // 1=FORWARD,       0=REVERSE
+    uint8_t  tmc_uart_ok;     // 1=TMC2209 responde por UART
+    uint8_t  tmc_flags;       // TMC_FLAG_* vistos desde el reporte anterior
 } DtoCore1HwStatus_t;
 
 // ---------------------------------------------------------------------------

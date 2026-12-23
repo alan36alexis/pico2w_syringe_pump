@@ -81,6 +81,7 @@ void core1_main(void) {
   int32_t last_encoder_a = 0;
   int32_t last_encoder_b = 0;
   uint8_t last_tmc_flags = 0;
+  uint8_t tmc_flags_seen = 0; // Acumula entre reportes: UV_CP y DRV_ERR duran un ciclo
   int32_t last_speed_encoder_count = 0;
   uint32_t last_speed_calc_time = time_us_32();
 
@@ -629,6 +630,7 @@ void core1_main(void) {
       if (gstat & TMC_GSTAT_DRV_ERR)
         tmc_flags |= TMC_FLAG_DRV_ERR;
 
+      tmc_flags_seen |= tmc_flags;
       if (tmc_flags != last_tmc_flags) {
         DtoTmcStatus_t dto = {.stall_count = 0, .flags = tmc_flags};
         CORE1_EMIT(EV_TMC_DRV_STATUS, tmc, dto);
@@ -730,11 +732,14 @@ void core1_main(void) {
           .lsw_start        = (start_sw_debounce >= DEBOUNCE_THRESHOLD) ? 1 : 0,
           .lsw_end          = (end_sw_debounce >= DEBOUNCE_THRESHOLD) ? 1 : 0,
           .motor_ena        = mot_ena ? 1 : 0,
-          .motor_dir        = global_motor->direction ? 1 : 0
+          .motor_dir        = global_motor->direction ? 1 : 0,
+          .tmc_uart_ok      = (global_motor->uart != NULL) ? 1 : 0,
+          .tmc_flags        = tmc_flags_seen
       };
       CORE1_EMIT(EV_HW_CORE1_STATUS, core1_hw, hw_dto);
       vin_sum = 0;
       vin_samples = 0;
+      tmc_flags_seen = 0;
     }
 
     if (current_state != prev_state)

@@ -15,6 +15,7 @@
 #include "system_queues.h"
 
 static volatile uint32_t s_mqtt_tx_drops = 0;
+static volatile uint32_t s_mqtt_rx_drops = 0;
 
 // Telemetría saliente y comandos entrantes
 typedef struct {
@@ -65,7 +66,7 @@ static void mqtt_incoming_data_cb(void *arg, const u8_t *data, u16_t len, u8_t f
     memcpy(rx_msg.payload, data, copy_len);
     rx_msg.payload[copy_len] = '\0';
 
-    xQueueSendToBack(mqtt_rx_queue, &rx_msg, 0);
+    if (xQueueSendToBack(mqtt_rx_queue, &rx_msg, 0) != pdTRUE) s_mqtt_rx_drops++;
 }
 
 static void publish_ack(const MqttEnvelope_t *env, bool accepted, const char *reason) {
@@ -262,6 +263,10 @@ bool mqtt_client_publish_critical(const char *topic, const char *payload, bool r
     bool ok = enqueue_drop_oldest(mqtt_critical_queue, &msg, &oldest);
     wake_tx_task();
     return ok;
+}
+
+uint32_t mqtt_get_rx_drops(void) {
+    return s_mqtt_rx_drops;
 }
 
 uint32_t mqtt_get_tx_drops(void) {
