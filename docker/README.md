@@ -30,7 +30,7 @@ El stack definido en [`docker/docker-compose.yml`](docker-compose.yml) orquesta 
 
 ### Contrato de Comunicación (Arquitectura EDA Multi-rate):
 * `bj/{id}/telemetry/realtime` (500 ms, QoS 0): Sensores de bajo nivel (`lsw`, `encoder`, `adc`, `pcal9555`, `motor`).
-* `bj/{id}/telemetry/session` (1000 ms, QoS 0): Infusión (`infused_ml`, `target_ml`, `rate_ml_h`, `elapsed_s`, `pressure_mmhg`, `position_mm`, `speed_ums`, `progress_pct`, `fsm_state`).
+* `bj/{id}/telemetry/session` (1000 ms, QoS 0): Infusión (`infused_ml`, `target_ml`, `rate_ml_h`, `elapsed_s`, `pressure_mmhg`, `position_mm`, `speed_ums`, `progress_pct`, `power_mode`, `charging`, `battery_pct`, `fsm_state`).
 * `bj/{id}/state` (Por cambio, QoS 1, retain): Estado actual de la FSM.
 * `bj/{id}/event` (Disparo, QoS 1): Transiciones FSM de Core 1 (0 a 20) y alarmas (`occ`, `bub`, `eot`, `drv`).
 * `bj/{id}/cmd` / `bj/{id}/cmd/ack` (Disparo, QoS 1): Comandos con envelope `{"cid": N, "cmd": "..."}` y acuses de recibo.
@@ -138,7 +138,7 @@ docker compose logs -f
      * **Monitor:** Badge de conexión, caudal instantáneo, curva de presión hidráulica a 2 Hz, estadísticas de infusión y pastillas de alarmas.
      * **Control:** Mando de la máquina de estados FSM (`fsm_home`, `fsm_search`, `fsm_dispense`), parada de emergencia y disparo de fallas.
      * **Terminal:** Consola interactiva Pub-Sub MQTT (ícono `>_`). Permite suscribirse con patrones (`bj/#`, `bj/+/event`, etc.), filtrar payloads, ver el stream en tiempo real con marcas de tiempo y publicar comandos o fallas.
-     * **Real-time:** Panel de telemetría de hardware de bajo nivel (ícono chip). Monitorea en vivo los finales de carrera (`LSW_START`, `LSW_END`), el contador del encoder, los 3 canales ADC (`FRC_SENS`, `BUB_SENS`, `VIN_SENS`), las entradas del expansor I2C `PCAL9555` y los pines del driver TMC2209 (`ENA`, `DIR`, `StallGuard`).
+     * **Real-time:** Vista de depuración con todos los datos de la bomba seleccionada: hardware (finales de carrera, encoder, ADC, `PCAL9555`, TMC2209), infusión, energía, estado, alarmas, último comando, eventos recientes y el último mensaje crudo de cada tópico.
      * **Gráficos:** Panel de tendencias históricas de los 3 canales ADC (`FRC_SENS`, `BUB_SENS`, `VIN_SENS`) con ventana deslizante de 1 hora (60 minutos) y botón de retorno rápido a Real-time. Accesible también desde el botón **Gráficos** de la tarjeta ADC.
 
 ---
@@ -276,6 +276,9 @@ Verifica en la página **Real-time** (`http://localhost:1880/dashboard/realtime`
 ```bash
 # 1. Simular batería baja en VIN_SENS (<12V; el simulador no reproduce el apagado):
 mosquitto_pub -h localhost -t "bj/bj-deadbeef/sim_fault" -m "sim_vin,11.5"
+
+# 1b. Simular alimentación de red (modo RED; con chrg_status=0, cargando):
+mosquitto_pub -h localhost -t "bj/bj-deadbeef/sim_fault" -m "sim_vin,24"
 
 # 2. Simular batería 100% cargada (16.8V en 4S):
 mosquitto_pub -h localhost -t "bj/bj-deadbeef/sim_fault" -m "sim_vin,16.8"

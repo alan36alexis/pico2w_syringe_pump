@@ -8,8 +8,6 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-23)
 [ ] La pausa desde la TFT no funciona: 'ui_actions.c' envía "pause", que
     'cmd_dispatcher' no reconoce; el motor sigue dispensando.
 [ ] La burbuja no detiene el motor (ver sección 3).
-[ ] El porcentaje de batería y el modo (red / batería / cargando) se calculan
-    pero no se publican por MQTT; el dashboard estima el porcentaje por su cuenta.
 [ ] No se emiten 'EV_APP_SESSION_*' (telemetry/session en 0), ni las alarmas
     'EV_ALARM_OCCLUSION' / 'EV_ALARM_EOT'.
 [ ] 'ui_state.c' llama a 'cmd_gate_update_fsm_state()' (solo debe el broker).

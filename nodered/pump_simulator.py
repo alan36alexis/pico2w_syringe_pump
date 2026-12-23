@@ -76,6 +76,8 @@ PERIOD_REALTIME_MS = 500
 PERIOD_SESSION_MS  = 1000
 SIM_TICK_MS        = 100
 
+VIN_NOMINAL_V = 15.6  # Batería 4S, ~3,9 V por celda
+
 MMHG_TO_PSI = 0.0193368
 
 # ---------------------------------------------------------------------------
@@ -172,6 +174,7 @@ class PumpContext:
     override_lsw_start:       Optional[int] = None
     override_lsw_end:         Optional[int] = None
     override_vin:             Optional[float] = None
+    power_mode:               str        = "battery"
 
 # ---------------------------------------------------------------------------
 # Modelo de Presión
@@ -357,9 +360,28 @@ class SyringePumpSimulator:
     # -----------------------------------------------------------------------
     # Generadores de Telemetría EDA multi-rate (byte-exactos al firmware)
     # -----------------------------------------------------------------------
+    def _power_status(self) -> Tuple[str, int, str]:
+        """Modo, cargando y porcentaje, con las reglas de src/power_logic.c."""
+        ctx = self._ctx
+        vin = ctx.override_vin if ctx.override_vin is not None else VIN_NOMINAL_V
+        if vin < 6.0:
+            ctx.power_mode = "unknown"
+        elif vin > 20.35:
+            ctx.power_mode = "line"
+        elif vin < 19.25 or ctx.power_mode == "unknown":
+            ctx.power_mode = "battery"
+
+        charging = int(ctx.power_mode == "line" and ctx.pcal_inputs["batt_install"] == 0
+                       and ctx.pcal_inputs["chrg_status"] == 0)
+        if ctx.power_mode != "battery":
+            return ctx.power_mode, charging, "null"
+        pct = (vin - 12.0) * 50.0 / 2.8 if vin < 14.8 else 50.0 + (vin - 14.8) * 25.0
+        return ctx.power_mode, charging, str(int(min(100.0, max(0.0, pct)) + 0.5))
+
     def get_session_json(self) -> str:
         with self._lock:
             ctx = self._ctx
+            mode, charging, pct = self._power_status()
             return (
                 f'{{"session_id":{ctx.session_id},'
                 f'"fsm_state":{int(ctx.fsm_state)},'
@@ -370,7 +392,8 @@ class SyringePumpSimulator:
                 f'"pressure_mmhg":{ctx.current_pressure_mmhg:.1f},'
                 f'"position_mm":{ctx.position_mm:.2f},'
                 f'"speed_ums":{ctx.speed_ums:.1f},'
-                f'"progress_pct":{ctx.progress_pct:.1f}}}'
+                f'"progress_pct":{ctx.progress_pct:.1f},'
+                f'"power_mode":"{mode}","charging":{charging},"battery_pct":{pct}}}'
             )
 
     def get_state_json(self) -> str:
@@ -408,7 +431,7 @@ class SyringePumpSimulator:
             if ctx.override_vin is not None:
                 vin_supply = max(0.0, ctx.override_vin + random.gauss(0, 0.01))
             else:
-                vin_supply = 15.60 + random.gauss(0, 0.02)  # Batería 4S nominal (~3.9V / celda)
+                vin_supply = VIN_NOMINAL_V + random.gauss(0, 0.02)  # Batería 4S nominal (~3.9V / celda)
 
             vin_adc_v = min(3.3, max(0.0, vin_supply / 11.0))
             vin_raw = int(vin_adc_v * 4095.0 / 3.3)

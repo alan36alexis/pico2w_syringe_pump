@@ -203,7 +203,7 @@ Ver [`ai_comm/MQTT_CONTRACT.md`](ai_comm/MQTT_CONTRACT.md) para el contrato comp
 | `bj/{id}/cmd` | 1 | No | Comandos con envelope `{"cid":N,"cmd":"..."}` (texto plano solo para `stop` / `stop_imm`) |
 | `bj/{id}/cmd/ack` | 1 | No | `{"cid":N,"result":"accepted"\|"rejected"}`, con `reason` si se rechaza |
 | `bj/{id}/telemetry/realtime` | 0 | No | LSW, encoder, ADC, PCAL9555 y motor cada 500 ms |
-| `bj/{id}/telemetry/session` | 0 | No | Volumen, caudal, presión, posición y avance cada 1 s (**volúmenes y caudal aún en 0**) |
+| `bj/{id}/telemetry/session` | 0 | No | Volumen, caudal, presión, posición, avance y energía cada 1 s (**volúmenes y caudal aún en 0**) |
 | `bj/{id}/state` | 1 | Sí | Estado actual de la FSM, por cambio y al conectar |
 | `bj/{id}/event` | 1 | No | Transiciones FSM y alarmas (hoy solo `bub` y `drv`) |
 

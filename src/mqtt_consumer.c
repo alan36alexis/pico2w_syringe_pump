@@ -23,7 +23,8 @@ typedef struct {
     uint32_t elapsed_s;
     uint16_t fsm_state;
     float    battery_voltage_v;
-    uint8_t  battery_pct;
+    uint8_t  battery_pct;   // o POWER_PCT_UNKNOWN
+    uint8_t  power_flags;   // POWER_FLAG_*
     uint32_t free_heap_bytes;
     uint8_t  mqtt_tx_drops;
 
@@ -49,6 +50,7 @@ typedef struct {
 } MqttSnapshot_t;
 
 static MqttSnapshot_t s_snap = {
+    .battery_pct = POWER_PCT_UNKNOWN, // Sin muestra de energía: modo "unknown"
     .vin_sens_v = 15.58f,
     .vin_sens_raw = 1757,
     .bub_sens_v = 3.105f,
@@ -121,6 +123,7 @@ static void apply_event(const SystemEvent_t *ev) {
     case EV_PWR_BATTERY_UPD:
         s_snap.battery_voltage_v = ev->payload.power.battery_voltage_v;
         s_snap.battery_pct       = ev->payload.power.battery_pct;
+        s_snap.power_flags       = ev->payload.power.flags;
         s_snap.vin_sens_v        = ev->payload.power.battery_voltage_v;
         s_snap.vin_sens_raw      = (uint16_t)(ev->payload.power.battery_voltage_v / VIN_SENS_DIVIDER_RATIO *
                                                 VIN_SENS_ADC_MAX / VIN_SENS_ADC_VREF + 0.5f);
@@ -166,17 +169,25 @@ static void publish_realtime(void) {
 
 static void publish_session(void) {
     char buf[MQTT_MAX_PAYLOAD];
+    const char *mode = (s_snap.power_flags & POWER_FLAG_MAINS)        ? "line"
+                       : (s_snap.power_flags & POWER_FLAG_ON_BATTERY) ? "battery"
+                                                                      : "unknown";
+    char pct[5] = "null"; // Con red no se conoce la carga
+    if (s_snap.battery_pct != POWER_PCT_UNKNOWN)
+        snprintf(pct, sizeof(pct), "%u", (unsigned)s_snap.battery_pct);
     snprintf(buf, sizeof(buf),
              "{\"session_id\":%u,\"fsm_state\":%u,"
              "\"infused_ml\":%.2f,\"target_ml\":%.2f,"
              "\"rate_ml_h\":%.1f,\"elapsed_s\":%u,"
              "\"pressure_mmhg\":%.1f,\"position_mm\":%.2f,"
-             "\"speed_ums\":%.1f,\"progress_pct\":%.1f}",
+             "\"speed_ums\":%.1f,\"progress_pct\":%.1f,"
+             "\"power_mode\":\"%s\",\"charging\":%u,\"battery_pct\":%s}",
              (unsigned)s_snap.session_id, (unsigned)s_snap.fsm_state,
              s_snap.infused_volume_ml, s_snap.target_volume_ml,
              s_snap.rate_ml_h, (unsigned)s_snap.elapsed_s,
              s_snap.pressure_mmhg, s_snap.position_mm,
-             s_snap.encoder_speed_ums, s_snap.progress_pct);
+             s_snap.encoder_speed_ums, s_snap.progress_pct,
+             mode, (s_snap.power_flags & POWER_FLAG_CHARGING) ? 1u : 0u, pct);
     mqtt_client_publish(topic_telemetry_session(), buf);
 }
 

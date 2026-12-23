@@ -139,7 +139,10 @@ Publicado cada **1000 ms** (1 Hz) con QoS 0. Reúne todo lo que necesita una pan
   "pressure_mmhg": 12.2,
   "position_mm": 15.20,
   "speed_ums": 48.7,
-  "progress_pct": 52.5
+  "progress_pct": 52.5,
+  "power_mode": "battery",
+  "charging": 0,
+  "battery_pct": 70
 }
 ```
 
@@ -155,6 +158,9 @@ Publicado cada **1000 ms** (1 Hz) con QoS 0. Reúne todo lo que necesita una pan
 | `position_mm` | float | mm | Desplazamiento lineal del émbolo |
 | `speed_ums` | float | µm/s | Velocidad lineal medida |
 | `progress_pct` | float | % | Avance respecto al objetivo (0.0 a 100.0) |
+| `power_mode` | string | — | `line` (red), `battery` o `unknown` (sin medición válida, p. ej. placa sin PCAL9555) |
+| `charging` | int (0/1) | — | 1 = cargando (solo con red) |
+| `battery_pct` | int o `null` | % | Carga estimada por el firmware (`power_logic.c`). `null` con red: la tensión medida no es la de la batería |
 
 ---
 
