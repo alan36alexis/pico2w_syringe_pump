@@ -25,6 +25,8 @@ typedef struct {
     uint16_t     last_alarm_fsm_state;
     float        last_alarm_param;
     uint32_t     alarm_event_count;
+    uint8_t      battery_pct;
+    bool         battery_pct_valid;  // false hasta tener una lectura en batería
     PumpAlarms_t alarms;
 } UIState_t;
 

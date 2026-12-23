@@ -166,7 +166,7 @@ class PumpContext:
     pcal_inputs:              dict       = field(default_factory=lambda: {
         "sw_play_stop": 1,
         "sw_bolus": 1,
-        "sw_detect_h": 0,
+        "sw_detect_n": 1,
         "chrg_status": 0,
         "batt_install": 0
     })
@@ -634,7 +634,7 @@ class SyringePumpSimulator:
                 self._ctx.pcal_inputs = {
                     "sw_play_stop": 1,
                     "sw_bolus": 1,
-                    "sw_detect_h": 0,
+                    "sw_detect_n": 1,
                     "chrg_status": 0,
                     "batt_install": 0
                 }

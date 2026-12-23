@@ -360,19 +360,39 @@ static void format_event(const SystemEvent_t *ev, char *buf, size_t len) {
                 ev->payload.alarm.fsm_state);
         break;
     case EV_ALARM_BATTERY_LOW:
-        fmt_msg(buf, len, ev->timestamp_ms, "!ALM", "bat_low=1");
+        fmt_msg(buf, len, ev->timestamp_ms, "!ALM", "bat_low=1 lvl=%u vbus=%.2fV",
+                ev->payload.alarm.severity, ev->payload.alarm.param_f);
         break;
     case EV_ALARM_MAINS_LOST:
         fmt_msg(buf, len, ev->timestamp_ms, "!ALM", "mains_lost=1");
         break;
 
     // Power
-    case EV_PWR_BATTERY_UPD:
+    case EV_PWR_BATTERY_UPD: {
+        // Llega a 2 Hz: loguear cada 10 s o al cambiar el modo
+        static uint32_t s_last_ms = 0;
+        static int s_last_flags = -1;
         if (!log_filter_is_enabled("SYS")) return;
-        fmt_msg(buf, len, ev->timestamp_ms, "SYS", "bat=%.2fV p=%u%% fl=0x%02X",
-                ev->payload.power.battery_voltage_v,
-                ev->payload.power.battery_pct,
-                ev->payload.power.flags);
+        if (ev->payload.power.flags == s_last_flags &&
+            ev->timestamp_ms - s_last_ms < 10000) return;
+        s_last_ms = ev->timestamp_ms;
+        s_last_flags = ev->payload.power.flags;
+        if (ev->payload.power.battery_pct == POWER_PCT_UNKNOWN)
+            fmt_msg(buf, len, ev->timestamp_ms, "SYS", "vbus=%.2fV p=NA fl=0x%02X",
+                    ev->payload.power.battery_voltage_v, ev->payload.power.flags);
+        else
+            fmt_msg(buf, len, ev->timestamp_ms, "SYS", "vbus=%.2fV p=%u%% fl=0x%02X",
+                    ev->payload.power.battery_voltage_v,
+                    ev->payload.power.battery_pct, ev->payload.power.flags);
+        break;
+    }
+    case EV_PWR_SHUTDOWN:
+        fmt_msg(buf, len, ev->timestamp_ms, "!PWR", "shutdown reason=%s",
+                ev->payload.param == POWER_OFF_BATTERY ? "battery" : "user");
+        break;
+    case EV_PWR_OFF_BLOCKED:
+        fmt_msg(buf, len, ev->timestamp_ms, "!PWR", "off=BLOCKED infusion st=%u",
+                (unsigned)ev->payload.param);
         break;
     case EV_PWR_MAINS_DETECT:
         if (!log_filter_is_enabled("SYS")) return;

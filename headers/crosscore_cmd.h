@@ -82,6 +82,9 @@ typedef struct {
 // Initialization function (called by Core 0 before starting scheduler)
 void crosscore_cmd_init(void);
 
+// Bloquea todo comando hacia Core 1 salvo STOP (secuencia de apagado).
+void crosscore_cmd_set_lockout(bool enabled);
+
 // Helper functions for Core 0 (Non-blocking)
 bool cmd_send_move_linear_um(float target_um, float target_velocity_ums);
 bool cmd_send_stop_motor(void);

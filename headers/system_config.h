@@ -110,6 +110,8 @@
 #define ADC_CHANNEL 0 // GPIO26 = ADC channel 0 (FRC_SENS)
 #define ADC_PIN_BUBBLE 27
 #define ADC_CHANNEL_BUBBLE 1 // GPIO27 = ADC channel 1 (BUB_SENS)
+#define ADC_PIN_VIN 28
+#define ADC_CHANNEL_VIN 2 // GPIO28 = ADC channel 2 (VIN_SENS)
 #define ENCODER_PIN_A 6
 #define ENCODER_PIN_B 7
 #define USE_UART_MODE true
@@ -129,13 +131,13 @@
 // Canales individuales del PCAL9555 (0 a 15)
 #define EXP_PIN_SW_PLAY_STOP 0    // P0_0 (IN, Pulsador Play/Stop)
 #define EXP_PIN_SW_BOLUS 1        // P0_1 (IN, Pulsador Bolo)
-#define EXP_PIN_SW_DETECT_H 2     // P0_2 (IN, Pulsador encendido/apagado)
+#define EXP_PIN_SW_DETECT_N 2     // P0_2 (IN, Pulsador encendido/apagado)
 #define EXP_PIN_LED_ALARM 3       // P0_3 (OUT, LED Alarma)
 #define EXP_PIN_LED_BATT_STATUS 4 // P0_4 (OUT, LED Estado Bateria)
 #define EXP_PIN_P0_5_AUX 5        // P0_5 (NC, Auxiliar no conectado)
 #define EXP_PIN_P0_6_AUX 6        // P0_6 (NC, Auxiliar no conectado)
 #define EXP_PIN_P0_7_AUX 7        // P0_7 (NC, Auxiliar no conectado)
-#define EXP_PIN_OFF_CNTL 8        // P1_0 (OUT, Control de auto-apagado)
+#define EXP_PIN_OFF_CNTL 8        // P1_0 (OUT, H = alimentacion ppal activa, L = corta)
 #define EXP_PIN_CHRG_STATUS 9     // P1_1 (IN, Estado de carga)
 #define EXP_PIN_BATT_INSTALL 10   // P1_2 (IN, Deteccion bateria)
 #define EXP_PIN_P1_3_NC 11        // P1_3 (NC, No conectado)
@@ -151,6 +153,30 @@
   0x3EE7u // Pull-up activo en entradas y NCs anti-flotacion
 #define PCAL9555_PULL_SEL_DEFAULT 0xFFFFu // 1 = Pull-up interno 100k
 #define PCAL9555_OUTPUTS_DEFAULT 0x0000u  // Todas las salidas apagadas en boot
+
+// --- Gestion de energia (ver ai_comm/pinout.txt y TODO_notes.txt seccion 7) ---
+// Divisor 100k (serie) / 10k (a masa): VADC = VBUS / 11
+#define VIN_SENS_DIVIDER_RATIO 11.0f
+#define VIN_SENS_ADC_VREF 3.3f
+#define VIN_SENS_ADC_MAX 4095.0f
+// Punto de sensado: 0 = VBUS (LINE ~24 V), 1 = bus de baterias (curva de carga)
+#define VIN_SENS_ON_BATTERY_BUS 0
+
+#define POWER_VBUS_LINE_ON_V 20.35f  // Por encima: modo LINE (1,85 V en ADC)
+#define POWER_VBUS_LINE_OFF_V 19.25f // Por debajo: modo BATT (1,75 V en ADC)
+#define POWER_BATT_CUTOFF_V 12.0f    // Bateria minima: apagado forzado
+#define POWER_BATT_WARN_PCT 10.0f    // Aviso de bateria critica (~12,56 V)
+#define POWER_BATT_WARN_CLEAR_PCT 15.0f // Histeresis para cancelar el aviso
+#define POWER_VBUS_PLAUSIBLE_MIN_V 6.0f // Menos que esto = VIN_SENS sin conectar
+#define POWER_LOW_PERSIST_MS 3000 // Tension baja sostenida antes de actuar
+
+#define POWER_OFF_HOLD_MS 5000 // Pulsacion de /SW_DETECT para apagar
+#define POWER_TASK_PERIOD_MS 50
+#define POWER_BOOT_SW_TIMEOUT_MS 300   // Ventana para confirmar el pulsador
+#define POWER_BOOT_VIN_TIMEOUT_MS 2000 // Espera de la primera muestra de VIN_SENS
+#define POWER_WARN_REPEAT_MS 60000     // Repeticion del aviso sonoro
+#define POWER_STOP_TIMEOUT_MS 3000     // Espera maxima a que el motor se detenga
+#define POWER_NOTIFY_DELAY_MS 1000     // Margen para que salgan los avisos
 
 // --- Hardware Init Constants ---
 #define TMC2209_UART_BAUD 57600

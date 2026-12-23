@@ -100,6 +100,13 @@ bool io_expander_init(const pcal9555_config_t *cfg) {
 
     bool ok = pcal9555_init(cfg);
     s_is_online = ok;
+
+    // Estado real desde el inicio: sin esto, una entrada activa en el arranque
+    // (pulsador de encendido) se vería libre hasta la primera lectura de la tarea
+    uint16_t raw_inputs = 0;
+    if (ok && pcal9555_read_all_pins(&raw_inputs)) {
+        s_filtered_inputs = raw_inputs & s_input_mask;
+    }
     return ok;
 }
 

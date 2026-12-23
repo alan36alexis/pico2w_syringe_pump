@@ -67,6 +67,13 @@ typedef struct {
 bool pcal9555_init(const pcal9555_config_t *cfg);
 
 /**
+ * @brief Lee los registros de salida y dirección del chip (no la copia en RAM).
+ *        Requiere solo i2c_bus_init(): sirve para conocer el estado previo a
+ *        pcal9555_init() cuando el micro se reinició sin perder alimentación.
+ */
+bool pcal9555_read_output_state(uint16_t *outputs, uint16_t *dir_mask);
+
+/**
  * @brief Verifica si el PCAL9555 está presente y respondiendo en el bus I2C.
  * @return true si el esclavo responde con ACK, false en caso contrario.
  */

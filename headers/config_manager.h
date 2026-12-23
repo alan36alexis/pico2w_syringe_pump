@@ -42,6 +42,23 @@ typedef struct {
     uint32_t crc;
 } SystemConfig_t;
 
+// Estado al último apagado ordenado. Ver MEMORY_CONTRACT.md.
+typedef struct {
+    uint32_t magic;
+    uint8_t  reason;            /* PowerOffReason_t */
+    uint8_t  fsm_state;         /* Core1State_t antes de detener */
+    uint8_t  _reserved[2];
+    float    vbus_v;
+    uint32_t uptime_s;
+    int32_t  encoder_count;
+    float    position_mm;
+    float    progress_pct;      /* Avance de la última dispensación */
+    float    infused_volume_ml;
+    float    target_volume_ml;
+    float    rate_ml_h;
+    uint32_t checksum;
+} ShutdownRecord_t;
+
 extern SystemConfig_t g_sys_config;
 
 // Set by Core 1 after a successful calibration; cleared by Core 0 after saving.
@@ -54,6 +71,10 @@ void config_manager_init(void);
 // Saves the current g_sys_config to flash.
 // Returns false if motor is running or something failed.
 bool config_manager_save(bool override_motor_check);
+
+// Guarda la configuración junto con el registro de apagado (completa magic y
+// checksum). Exige motor detenido; false si no se pudo escribir.
+bool config_manager_save_shutdown(const ShutdownRecord_t *rec);
 
 // Wi-Fi Profiles Management API
 bool config_wifi_profile_add(const char *ssid, const char *pass, const char *mqtt_ip, uint16_t mqtt_port);

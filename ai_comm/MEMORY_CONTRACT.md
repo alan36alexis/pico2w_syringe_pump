@@ -13,7 +13,7 @@ Define el layout de la memoria flash, los datos persistentes y las reglas de acc
 |---|---|---|---|
 | Código + datos (firmware) | Variable | `0x10000000` → dinámico | Gestionado por el linker |
 | LittleFS (logger + perfiles de jeringa) | 256 KB (64 sectores) | `0x103BF000` → `0x103FEFFF` | **Reservado, no implementado** |
-| `SystemConfig_t` (flash cruda) | 1 sector de 4 KB | `0x103FF000` → `0x103FFFFF` | Activo |
+| `SystemConfig_t` + `ShutdownRecord_t` (flash cruda) | 1 sector de 4 KB | `0x103FF000` → `0x103FFFFF` | Activo |
 
 El linker no tiene hoy ninguna reserva explícita para estas dos regiones finales.
 
@@ -21,7 +21,10 @@ El linker no tiene hoy ninguna reserva explícita para estas dos regiones finale
 // src/config_manager.c
 #define CONFIG_FLASH_OFFSET   (PICO_FLASH_SIZE_BYTES - FLASH_SECTOR_SIZE)  // 0x3FF000 en Pico 2W
 #define CONFIG_MAGIC_WORD     0xA1B2C3D8
-#define CONFIG_FLASH_BUF_SIZE (4 * FLASH_PAGE_SIZE)                        // 1024 bytes programados
+#define CONFIG_FLASH_BUF_SIZE (4 * FLASH_PAGE_SIZE)                        // 1024 bytes de config
+#define SHUTDOWN_REC_OFFSET   CONFIG_FLASH_BUF_SIZE                        // +1024 dentro del sector
+#define SHUTDOWN_REC_MAGIC    0x50574F31
+#define SECTOR_WRITE_SIZE     (CONFIG_FLASH_BUF_SIZE + FLASH_PAGE_SIZE)    // 1280 bytes programados
 ```
 
 ---
@@ -71,6 +74,30 @@ Si la configuración es válida pero no tiene ningún perfil, se cargan los 2 de
 
 ---
 
+## Registro de apagado — `ShutdownRecord_t`
+
+Se escribe en cada apagado ordenado (pulsador o batería mínima), en la página siguiente a la
+configuración (`0x103FF400`). Tiene magic propio: agregarlo **no** invalidó las configuraciones
+existentes. Como el borrado abarca todo el sector, cada `config_manager_save()` lo reescribe.
+
+| Offset | Campo | Tipo | Descripción |
+|---|---|---|---|
+| 0 | `magic` | `uint32_t` | `SHUTDOWN_REC_MAGIC` |
+| 4 | `reason` | `uint8_t` | 1 = pulsador, 2 = batería mínima |
+| 5 | `fsm_state` | `uint8_t` | Estado FSM antes de detener |
+| 6 | `_reserved` | `uint8_t[2]` | Alineación |
+| 8 | `vbus_v` | `float` | Tensión de VBUS (V) |
+| 12 | `uptime_s` | `uint32_t` | Tiempo encendido |
+| 16 | `encoder_count` | `int32_t` | Última cuenta informada |
+| 20 | `position_mm` | `float` | Última posición informada |
+| 24 | `progress_pct` | `float` | Avance de la última dispensación |
+| 28 | `infused_volume_ml` | `float` | De `PumpContext_t` (aún sin integrar con la FSM) |
+| 32 | `target_volume_ml` | `float` | Ídem |
+| 36 | `rate_ml_h` | `float` | Ídem |
+| 40 | `checksum` | `uint32_t` | Suma de los bytes anteriores |
+
+---
+
 ## Checksum
 
 El campo se llama `crc`, pero **no es un CRC32**: es la suma de 32 bits de todos los bytes
@@ -103,7 +130,10 @@ Cómo se cumple hoy:
 |---|---|---|
 | `config_save` y alta/baja de perfiles Wi-Fi | `false` | `config_manager_save` consulta `tmc2209_is_moving()` |
 | Calibración (`event_broker.c`) | `true` | El broker espera un estado FSM sin movimiento |
+| Apagado (`power_manager.c`) | `false` | Envía STOP y espera la FSM en `ST_UNHOMED` y el motor quieto |
 | `config_manager_init()` (arranque) | `true` | El motor aún no se movió |
+
+Ningún guardado se ejecuta antes de que `config_manager_init()` cargue la configuración.
 
 El comando `config_save` responde `accepted` aunque el guardado se rechace por motor en movimiento.
 
@@ -114,7 +144,7 @@ El comando `config_save` responde `accepted` aunque el guardado se rechace por m
 2. multicore_lockout_start_blocking()   ← suspende Core 1
 3. save_and_disable_interrupts()
 4. flash_range_erase(CONFIG_FLASH_OFFSET, FLASH_SECTOR_SIZE)
-5. flash_range_program(CONFIG_FLASH_OFFSET, buf, CONFIG_FLASH_BUF_SIZE)
+5. flash_range_program(CONFIG_FLASH_OFFSET, buf, SECTOR_WRITE_SIZE)
 6. restore_interrupts()
 7. multicore_lockout_end_blocking()     ← reanuda Core 1
 ```

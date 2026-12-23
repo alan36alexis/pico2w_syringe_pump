@@ -13,11 +13,11 @@ El contrato define el objetivo común. El simulador cubre más que el firmware; 
 |---|---|
 | `telemetry/session` | Se publica, pero con volúmenes, caudal y tiempo en 0: nadie emite los eventos `EV_APP_SESSION_*` |
 | `pressure_psi` / `pressure_mmhg` | Valor provisorio: `psi = V_FRC × 1.5` (sin calibración física) |
-| Alarmas en `event` | Solo `bub` y `drv` (esta, ante falla de inicio UART del TMC2209). `occ`, `eot`, `bat` y `mains` no se emiten |
+| Alarmas en `event` | `bub`, `drv` (ante falla de inicio UART del TMC2209), `bat` y `mains`. `occ` y `eot` no se emiten |
 | Alarma `bub` | **Notifica pero no detiene el motor** (la FSM no procesa burbuja) |
-| Eventos `{"type":"info"}` | No se publican |
+| Eventos `{"type":"info"}` | Solo los de energía (`power_off_*`) |
 | `reason` en `cmd/ack` | No se envía |
-| `vin_sens_v` / `vin_sens_raw` | Valor fijo nominal: no se lee ADC2 |
+| `vin_sens_v` / `vin_sens_raw` | Medido (promedio de 500 ms). Sin PCAL9555 (placa de desarrollo) queda el valor nominal |
 | `motor.stallguard` | Sin `ENABLE_STALLGUARD_LOG` es un valor fijo (240 en movimiento, 0 detenido) |
 | `sim_fault` | Solo lo atiende el simulador |
 
@@ -86,7 +86,7 @@ Publicado cada **500 ms** (2 Hz) con QoS 0. Expone el estado eléctrico y físic
   "pcal9555": {
     "sw_play_stop": 1,
     "sw_bolus": 1,
-    "sw_detect_n": 0,
+    "sw_detect_n": 1,
     "chrg_status": 0,
     "batt_install": 0
   },
@@ -124,8 +124,7 @@ Publicado cada **500 ms** (2 Hz) con QoS 0. Expone el estado eléctrico y físic
 | **`motor.stallguard`** | int | 0 – 1023 | Registro de esfuerzo mecánico `SG_RESULT` del TMC2209 (< 60 indica bloqueo/stall) |
 
 > **P0_2** es un **pulsador** de encendido/apagado (el hardware no tiene detección de jeringa).
-> El mock del firmware y el simulador arrancan con `sw_detect_n = 0`, que equivale a "pulsado":
-> falta cambiar su valor de reposo a `1`.
+> En reposo vale `1`.
 
 #### Calibración y Modelado Matemático de `VIN_SENS`:
 El circuito cuenta con un divisor resistivo de precisión:
@@ -210,7 +209,7 @@ Publicado con **QoS 1** ante cambios discretos de estado de la FSM o disparo de 
   - `bub`: Detección de burbuja de aire en línea por sensor óptico.
   - `eot`: Fin de recorrido mecánico alcanzado / jeringa vacía.
   - `drv`: Falla del driver de potencia TMC2209 (térmica o sobrecorriente).
-  - `bat`: Batería baja / crítica (< 12.0 V).
+  - `bat`: Batería. `level` 2 = aviso al 10 % (~12,6 V); `level` 3 = mínimo alcanzado (< 12 V), el equipo detiene la infusión y se apaga.
   - `mains`: Pérdida de alimentación externa de cargador.
 * La oclusión se refleja hoy en el firmware mediante los eventos de estado (13 → 14 → 15).
 * `level`: Severidad clínica:
@@ -222,6 +221,9 @@ Publicado con **QoS 1** ante cambios discretos de estado de la FSM o disparo de 
 ```json
 {"type": "info", "msg": "dispense_finished"}
 ```
+* `power_off_user`: apagado por pulsación prolongada del pulsador ON/OFF.
+* `power_off_battery`: apagado forzado por batería mínima.
+* `power_off_blocked`: se pidió apagar con una infusión en curso y se rechazó.
 
 ---
 

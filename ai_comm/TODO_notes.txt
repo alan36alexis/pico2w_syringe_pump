@@ -5,20 +5,15 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-23)
 ---------------------------------------------------------------
 0. DEFECTOS CONOCIDOS (verificados en código el 2026-12-23)
 ---------------------------------------------------------------
-[ ] CRÍTICO: el firmware pone 'OFF_CNTL' en LOW al iniciar el PCAL9555
-    ('PCAL9555_OUTPUTS_DEFAULT' = 0x0000) y nada lo pasa después a HIGH: la
-    alimentación principal se corta. Ver secuencia de encendido en sección 7.
 [ ] La pausa desde la TFT no funciona: 'ui_actions.c' envía "pause", que
     'cmd_dispatcher' no reconoce; el motor sigue dispensando.
 [ ] La burbuja no detiene el motor (ver sección 3).
 [ ] El envelope MQTT con espacios ('{"cid": 1, "cmd": "stop"}') no se parsea:
     el comando se pierde, incluso 'stop', y no hay ACK.
 [ ] No se emiten 'EV_APP_SESSION_*' (telemetry/session en 0), ni las alarmas
-    'EV_ALARM_OCCLUSION' / 'EV_ALARM_EOT', ni eventos 'EV_PWR_*'.
+    'EV_ALARM_OCCLUSION' / 'EV_ALARM_EOT'.
 [ ] 'ui_state.c' llama a 'cmd_gate_update_fsm_state()' (solo debe el broker).
-[ ] P0_2 es el pulsador de encendido (activo bajo): el mock y el simulador
-    arrancan con 'sw_detect_n = 0' (pulsado); el reposo debe ser 1. Revisar
-    además 'EV_ACT_SYRINGE_DET' (sin emisor: no hay detección de jeringa).
+[ ] 'EV_ACT_SYRINGE_DET' no tiene emisor: no hay detección de jeringa.
 [ ] Credenciales Wi-Fi de fábrica versionadas en 'headers/mqtt_client.h'.
 [ ] El checksum de 'SystemConfig_t' es una suma de bytes, no CRC32.
 
@@ -182,7 +177,8 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-23)
         eléctrico inducido por la conmutación PWM del driver de motor TMC2209.
       * Detección de presencia/corte de red externa (Mains Lost vs Mains Present)
         analizando la tensión de entrada junto con la señal 'CHRG_STATUS' (PCAL9555 P1_1)
-        y 'BATT_INSTALL' (PCAL9555 P1_2): emite 'EV_PWR_MAINS_LOST' / 'EV_PWR_MAINS_RESTORED'.
+        y 'BATT_INSTALL' (PCAL9555 P1_2): emite 'EV_PWR_MAINS_DETECT' (1/0)
+        y 'EV_ALARM_MAINS_LOST'.
       * Estimación de SoC (Estado de Carga %): interpolación por curva OCV (Open Circuit
         Voltage) de química 18650 (12.0 V = 0%, 14.8 V ~ 50%, 16.8 V = 100%).
       * Estimación de Autonomía Residual: en modo batería, calcular minutos de
@@ -368,7 +364,11 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-23)
 Amplía la tarea 'task_power' de la sección 4. Los niveles de tensión de
 VIN_SENS están en 'pinout.txt' ("Input voltage sensing").
 
-[ ] Encendido y autosostén de la alimentación (/SW_DETECT + OFF_CNTL)
+Implementado en 'power_manager.c' (tarea) y 'power_logic.c' (lógica pura, con test
+en 'tools/power_test'). [x] = compila y pasa el test de host; FALTA VALIDAR EN
+HARDWARE. Constantes en 'system_config.h'.
+
+[x] Encendido y autosostén de la alimentación (/SW_DETECT + OFF_CNTL)
     - Por hardware: al presionar el pulsador, un circuito monoestable energiza
       el sistema durante un tiempo 'Ton' y el micro arranca.
     - Por firmware, durante la inicialización y antes de que venza 'Ton':
@@ -379,7 +379,7 @@ VIN_SENS están en 'pinout.txt' ("Input voltage sensing").
          enclavado y mantiene la alimentación.
       5. Si alguna falla, dejar OFF_CNTL = 0: el equipo se apaga al vencer 'Ton'.
 
-[ ] Monitoreo de la tensión de alimentación (VIN_SENS)
+[x] Monitoreo de la tensión de alimentación (VIN_SENS)
     - VIN_SENS es la tensión de VBUS, que alimenta todo el sistema, escalada
       por un divisor 100k/10k (VADC = VBUS / 11). Con AC activa vale ~2,18 V (24 V);
       sin AC sigue la descarga de la batería, de 1,45 V (16 V, carga máxima) a
@@ -388,10 +388,10 @@ VIN_SENS están en 'pinout.txt' ("Input voltage sensing").
     - Medirla periódicamente y publicarla por el broker de eventos para los tres
       consumers: serial (log), MQTT (telemetría) y HMI (pantalla).
 
-[ ] Apagado manual por pulsación prolongada (/SW_DETECT)
+[x] Apagado manual por pulsación prolongada (/SW_DETECT)
     - Mantener presionado el pulsador ON/OFF (/SW_DETECT = L) durante un tiempo
       definido por '#define' en 'system_config.h'; por defecto, 5 segundos.
-      Nombre propuesto: 'POWER_OFF_HOLD_MS' (5000).
+      Constante: 'POWER_OFF_HOLD_MS' (5000).
     - Con una infusión en curso no se permite apagar: se mantiene OFF_CNTL = 1 y
       se avisa al operador. Primero hay que salir del estado de infusión: STOP
       lleva la FSM a ST_UNHOMED y libera el bloqueo. Se consideran infusión
@@ -402,7 +402,7 @@ VIN_SENS están en 'pinout.txt' ("Input voltage sensing").
     - Soltar el pulsador antes de tiempo reinicia la cuenta. La pulsación de
       encendido no cuenta: exigir que se suelte antes de habilitar el apagado.
 
-[ ] Aviso de batería crítica y apagado automático por batería mínima
+[x] Aviso de batería crítica y apagado automático por batería mínima
     - Al llegar al 10% de carga, avisar al operador (buzzer, LED_ALARM, HMI y MQTT)
       para que conecte la AC. La infusión continúa. Según la curva de la sección 4,
       10% equivale a ~12,6 V (1,14 V en el ADC).
@@ -417,51 +417,46 @@ VIN_SENS están en 'pinout.txt' ("Input voltage sensing").
       de apagado de todo el sistema y, como último paso, poner OFF_CNTL = 0 para
       cortar la alimentación.
 
-[ ] Estado del cargador (CHRG_STATUS)
+[x] Estado del cargador (CHRG_STATUS)
     - L = cargando baterías; H = no está cargando.
 
-[ ] Variante: VIN_SENS conectado al bus de baterías
-    - Prever una función alternativa por si el sensado se hace sobre la batería
-      en lugar de VBUS.
+[x] Variante: VIN_SENS conectado al bus de baterías
+    - Se elige con 'VIN_SENS_ON_BATTERY_BUS' (0 = VBUS, 1 = batería), por si el sensado se
+      hace sobre la batería en lugar de VBUS.
     - Ventaja: permite seguir la curva de carga.
     - Desventaja: no permite medir los 24 V de la fuente principal.
 
---- Sugerencias (a definir por el equipo) ---
+--- Decisiones de implementación ---
 
-  Encendido y apagado:
-  a. Medir el tiempo de arranque y dimensionar 'Ton' con margen. El enclavamiento
-     debe ir antes de Wi-Fi, TFT y del beep inicial (el beep demora ~300 ms).
-  b. Contemplar el reinicio del micro en marcha (watchdog, reset): nadie presiona
-     el pulsador y escribir OFF_CNTL = 0 cortaría la alimentación en plena infusión.
-     Leer primero el registro de salida del PCAL9555 y, si estaba enclavado,
-     conservarlo.
-  c. Definir qué hacer si el PCAL9555 no responde: sin él no hay enclavamiento
-     posible. El mock no debe simular un encendido válido en el equipo real.
-  d. Definir qué datos guardar en el apagado forzado: 'SystemConfig_t' no incluye
-     datos de sesión. Como mínimo, volumen infundido, remanente, caudal y causa.
-     Requiere actualizar 'MEMORY_CONTRACT.md'.
-  e. Exigir que la tensión baja se mantenga unos segundos antes de apagar, para no
-     reaccionar a caídas breves por consumo del motor.
+  - Reinicio del micro en marcha: si el PCAL9555 ya tenía OFF_CNTL como salida en 1,
+    se conserva y no se exige el pulsador.
+  - Si el PCAL9555 no responde al arrancar, el módulo queda inactivo (y arranca el
+    mock): sin expansor no hay enclavamiento ni apagado posibles.
+  - VBUS < 6 V se considera VIN_SENS sin conectar (banco por USB): no apaga, pero
+    tampoco enclava en el encendido.
+  - LINE por encima de 20,35 V, BATT por debajo de 19,25 V; entre ambos se conserva
+    el modo anterior. La tensión baja debe sostenerse 3 s para avisar o apagar.
+  - Con AC activa la carga de la batería no se puede medir: se informa desconocida
+    y la TFT conserva el último valor.
+  - Al apagar se bloquea todo comando hacia Core 1 salvo STOP y se guarda un
+    registro en flash (ver 'MEMORY_CONTRACT.md'), que se informa por serie en el
+    siguiente arranque.
 
-  Umbrales:
-  f. Entre 1,45 V y 2,18 V no hay modo definido, y un pack 4S lleno (16,8 V) da
-     1,53 V. Propuesta: LINE por encima de 1,85 V, BATT por debajo de 1,75 V y
-     conservar el modo anterior entre ambos (histéresis).
-  g. Verificar con una descarga real cuánto tiempo queda entre el 10% y el corte,
-     y que alcance para reaccionar. Revisar también la alarma de batería baja: en
-     la curva de la sección 4, 20% son ~13,1 V, no 12,5 V.
-  h. Centralizar umbrales y factor de escala en 'system_config.h'. Hoy el 11.0
-     está escrito directamente en 'mqtt_consumer.c'.
+--- Pendiente ---
 
-  Implementación:
-  i. Core 1 administra el ADC: debe muestrear ADC2 (GP28) y enviarlo a Core 0,
-     por ejemplo en 'DtoCore1HwStatus_t'. Filtrado, modo y alarmas van en Core 0.
-  j. Reutilizar los eventos existentes 'EV_PWR_BATTERY_UPD', 'EV_PWR_MAINS_DETECT'
-     y 'EV_ALARM_BATTERY_LOW'. Los 'EV_PWR_MAINS_LOST/RESTORED' de la sección 4
-     no existen en 'system_events.h'.
-  k. CHRG_STATUS = H es ambiguo (carga completa, sin batería o sin AC): combinarlo
-     con BATT_INSTALL y con el modo LINE/BATT antes de mostrarlo.
-  l. Resolver la variante de sensado con una constante de compilación (VBUS o
-     batería). En la variante batería, definir cómo detectar la AC: CHRG_STATUS no
-     alcanza, porque con carga completa también queda en H.
+[ ] Validar en hardware, en este orden:
+    - Tiempo hasta 'latch=OK' (el log informa 't=') contra 'Ton' del monoestable.
+    - Lectura de VIN_SENS contra multímetro en 24 V, 16 V y 12 V.
+    - Reinicio del micro en marcha sin perder la alimentación.
+    - Apagado por pulsador, bloqueo durante infusión y apagado con fuente a < 12 V.
+    - Descarga real: tiempo entre el aviso del 10% y el corte.
+[ ] El volumen infundido, objetivo y caudal del registro dependen de integrar
+    'syringe_pump_api' con la FSM (sección 1). Hasta entonces, los datos útiles son
+    encoder, posición, avance (muestreados cada ~0,5 s) y estado de la FSM.
+[ ] Agregar ST_PAUSED a 'state_is_infusion()' cuando exista en la FSM.
+[ ] Mostrar en la TFT el aviso de batería, el apagado y su bloqueo (hoy: buzzer,
+    LED_ALARM, serie y MQTT).
+[ ] Alarma temprana de batería baja (20%, ~13,1 V) y autonomía restante (sección 4).
+[ ] El simulador no reproduce el aviso ni el apagado por batería.
+[ ] Definir la función de LED_BATT_STATUS: hoy no se controla.
 ================================================================

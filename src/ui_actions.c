@@ -65,7 +65,6 @@ char str_tipo_jeringa[100] = { 0 };
 char str_metodo_seleccionado[100] = { 0 };
 float value_infusion_test;
 static int32_t value_battery_charge = 100;
-static lv_timer_t *battery_simulation_timer;
 
 float set_caudal, set_tiempo, set_volumen;
 char set_teclado_num[32] = { 0 };
@@ -75,7 +74,6 @@ char str_unidad[100] = { 0 };
 #define INFUSION_TEST_SPEED_UMS 2500.0f
 #define UI_HOME_VELOCITY_UMS 4000.0f
 #define INFUSION_UI_SIMULATION 0     // Set to 1 to enable infusion test simulation, 0 to disable
-#define BATTERY_SIMULATION_INTERVAL_MS 200U
 #define MIN_INFUSION_RATE_ML_H 0.01f
 #define MAX_INFUSION_RATE_ML_H 2000.0f
 
@@ -236,19 +234,6 @@ void actualizar_porcentaje_oclusion(float frc_sense_v) {
     }
 }
 
-static void battery_simulation_timer_cb(lv_timer_t *timer) {
-    (void)timer;
-    int32_t charge = get_var_value_battery_charge();
-    set_var_value_battery_charge(charge <= 0 ? 100 : charge - 1);
-}
-
-static void battery_simulation_start_if_needed(void) {
-    if (!battery_simulation_timer) {
-        battery_simulation_timer = lv_timer_create(
-            battery_simulation_timer_cb, BATTERY_SIMULATION_INTERVAL_MS, NULL);
-    }
-}
-
 /* ------ Funciones para obtener y establecer variables globales    ------ */
 int32_t get_var_modo_seleccionado() {
     return modo_seleccionado;
@@ -372,7 +357,6 @@ void set_var_value_infusion_test(float value) {
 }
 
 int32_t get_var_value_battery_charge() {
-    battery_simulation_start_if_needed();
     return value_battery_charge;
 }
 

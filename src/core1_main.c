@@ -116,6 +116,7 @@ void core1_main(void) {
   adc_init();
   adc_gpio_init(ADC_PIN);
   adc_gpio_init(ADC_PIN_BUBBLE);
+  adc_gpio_init(ADC_PIN_VIN);
   adc_select_input(ADC_CHANNEL);
 
   // --- FSM setup ---
@@ -379,6 +380,13 @@ void core1_main(void) {
     adc_select_input(ADC_CHANNEL_BUBBLE);
     uint16_t bub_val = adc_read();
     float voltage_bub = (float)bub_val * 3.3f / (float)(1 << 12);
+
+    // VIN_SENS: se promedia entre reportes para atenuar el ruido del motor
+    static uint32_t vin_sum = 0;
+    static uint32_t vin_samples = 0;
+    adc_select_input(ADC_CHANNEL_VIN);
+    vin_sum += adc_read();
+    vin_samples++;
 
     static uint8_t bub_debounce = 0;
     static bool bub_alarm_active = false;
@@ -715,6 +723,7 @@ void core1_main(void) {
       DtoCore1HwStatus_t hw_dto = {
           .frc_sens_raw     = adc_val,
           .bub_sens_raw     = bub_val,
+          .vin_sens_raw     = (uint16_t)(vin_sum / vin_samples),
           .frc_sens_v       = voltage,
           .bub_sens_v       = voltage_bub,
           .motor_stallguard = sg,
@@ -724,6 +733,8 @@ void core1_main(void) {
           .motor_dir        = global_motor->direction ? 1 : 0
       };
       CORE1_EMIT(EV_HW_CORE1_STATUS, core1_hw, hw_dto);
+      vin_sum = 0;
+      vin_samples = 0;
     }
 
     if (current_state != prev_state)

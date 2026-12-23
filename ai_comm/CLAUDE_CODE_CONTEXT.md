@@ -63,6 +63,8 @@ src/                    ← .c del firmware
   ModuloTFT.c, display_driver.c, touch_driver.c, encoder_driver.c ← hardware de la UI
   i2c_bus.c, pcal9555.c, io_expander.c ← bus I2C0 y expansor PCAL9555
   mock_pcal9555.c       ← emulación del expansor si no responde
+  power_manager.c       ← encendido (latch OFF_CNTL), monitoreo de VBUS y apagado
+  power_logic.c         ← umbrales de batería y pulsador (lógica pura, testeable en host)
   test_modes.c          ← modos de prueba de banco
 headers/                ← TODOS los .h del firmware (no hay headers en src/)
   system_events.h       ← SystemEventID_t, DTOs, SystemEvent_t, CORE1_EMIT
@@ -77,6 +79,7 @@ ui/                     ← código generado por EEZ Studio
 eez/, lvgl/, freertos/  ← librerías
 ai_comm/                ← contexto, contratos, pinout y TODO (leer primero)
 tools/fsm_test/         ← test golden de la FSM, compilable en host (sin Pico SDK)
+tools/power_test/       ← test de la lógica de energía, compilable en host
 docker/                 ← mosquitto + Node-RED + simulador (desarrollo offline)
 nodered/                ← pump_simulator.py (los flows están en docker/)
 ```
@@ -160,6 +163,7 @@ Tareas creadas en `core0_main.c` (y por los `*_start()` de cada módulo):
 | Tarea | Rol | Prioridad |
 |---|---|---|
 | `EvBroker` | Drena colas de eventos y hace fanout a consumers | 4 (la más alta) |
+| `Power` | Enclava la alimentación al arrancar (antes que todo), monitorea VBUS y ejecuta el apagado | 5 en el arranque, luego 3 |
 | `Init` | Config desde flash, restaura calibración, arranca red | 2 |
 | `MQTT_Task` / `MQTT_Rx` | Conexión/keepalive MQTT · recepción y despacho de comandos | 2 |
 | `CLI` | Consola serial → `cmd_dispatch_string()` | 1 |
@@ -202,10 +206,10 @@ Core 0 ── CORE0_EMIT ──► g_core0_event_q (FreeRTOS, cap. 24) ───
 - **Emisión no-bloqueante siempre:** si la cola está llena, el evento se descarta en
   silencio (aceptable para logging; jamás bloquear al emisor).
 - `broker_side_effects()` en `event_broker.c` es el único lugar para efectos colaterales
-  de eventos (hoy: actualizar espejo FSM del cmd_gate, `Pump_UpdatePressure`, flag de
-  calibración dirty).
-- **Huecos actuales:** nadie emite `EV_APP_SESSION_*`, `EV_ALARM_OCCLUSION`, `EV_ALARM_EOT`,
-  `EV_PWR_*` ni `EV_ACT_PRESSURE` (la presión sale de `EV_HW_CORE1_STATUS`).
+  de eventos (hoy: actualizar espejo FSM del cmd_gate, `Pump_UpdatePressure`, muestras para
+  `power_manager`, flag de calibración dirty).
+- **Huecos actuales:** nadie emite `EV_APP_SESSION_*`, `EV_ALARM_OCCLUSION`, `EV_ALARM_EOT`
+  ni `EV_ACT_PRESSURE` (la presión sale de `EV_HW_CORE1_STATUS`).
 
 ---
 
@@ -254,7 +258,8 @@ bj/{id}/status      QoS 1  retain 1   online/offline + LWT
 bj/{id}/cmd         QoS 1             envelope {"cid":N,"cmd":"..."} (fallback string crudo)
 bj/{id}/cmd/ack     QoS 1             {"cid":N,"result":"accepted"|"rejected"}
 bj/{id}/event       QoS 1             transiciones FSM {"type":"state","from":N,"to":N}
-                                      y alarmas (hoy solo "bub" y "drv")
+                                      alarmas ("bub", "drv", "bat", "mains")
+                                      e info de apagado (power_off_*)
 bj/{id}/telemetry/sensors   QoS 0     presión (500 ms)     ┐
 bj/{id}/telemetry/realtime  QoS 0     hardware (500 ms)    │
 bj/{id}/telemetry/motion    QoS 0     encoder/avance (1 s) ├ publicados por mqtt_consumer
@@ -326,6 +331,14 @@ Obligatorio tras cualquier cambio en `fsm_table.c`, `core1_main.h` (estados/even
 la lógica de guards. Al agregar estados/eventos: extender `fsm_golden.h` y la
 clasificación de `fsm_default_policy()` en el mismo commit.
 
+**Test de la lógica de energía** (`tools/power_test/`), obligatorio al tocar `power_logic.c` o sus
+umbrales en `system_config.h`:
+
+```bash
+cd tools/power_test
+gcc -Wall -Wextra -I../../headers -o test_power test_power_logic.c ../../src/power_logic.c -lm && ./test_power
+```
+
 **Entorno de integración sin hardware:** `cd docker && docker compose up` levanta
 Mosquitto + Node-RED + simulador Python (`bj-deadbeef`). Ver sección Docker del
 `MQTT_CONTRACT.md` y `docker/flows_bomba.json`.
@@ -344,8 +357,9 @@ pasando + auditoría de cobertura sin celdas sin clasificar.
   1. La pausa desde la TFT envía `pause`, que el dispatcher no reconoce: el motor sigue.
   2. La burbuja emite `EV_ALARM_BUBBLE` pero la FSM no la procesa: el motor no se detiene.
   3. El envelope MQTT con espacios no se parsea: el comando (incluso `stop`) se pierde sin ACK.
-  4. Sesión clínica y alarmas de oclusión/EOT/energía no llegan al broker.
+  4. Sesión clínica y alarmas de oclusión/EOT no llegan al broker.
   5. `ui_state.c` llama a `cmd_gate_update_fsm_state()` (viola la regla invariante 4).
+- **Sin validar en hardware:** la gestión de energía (`TODO_notes.txt`, sección 7).
 
 ---
 

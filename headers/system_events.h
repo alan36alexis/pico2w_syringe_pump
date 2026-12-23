@@ -67,6 +67,8 @@ typedef uint16_t SystemEventID_t;
 // Power and supply [0x0700–0x07FF]
 #define EV_PWR_BATTERY_UPD   ((SystemEventID_t)0x0700)  // DtoPower_t
 #define EV_PWR_MAINS_DETECT  ((SystemEventID_t)0x0701)  // payload.param: 1=present, 0=absent
+#define EV_PWR_SHUTDOWN      ((SystemEventID_t)0x0702)  // payload.param: PowerOffReason_t
+#define EV_PWR_OFF_BLOCKED   ((SystemEventID_t)0x0703)  // payload.param: FSM state that blocked it
 
 // System health [0x0800–0x08FF]
 #define EV_SYS_HEAP_UPD      ((SystemEventID_t)0x0800)  // DtoSysHealth_t
@@ -155,10 +157,20 @@ typedef struct {
     uint8_t  action_id;
 } DtoManualOp_t;
 
+typedef enum {
+    POWER_OFF_USER = 1,    // Long press on /SW_DETECT
+    POWER_OFF_BATTERY = 2  // Battery below minimum
+} PowerOffReason_t;
+
+#define POWER_FLAG_MAINS      (1u << 0)
+#define POWER_FLAG_CHARGING   (1u << 1)
+#define POWER_FLAG_ON_BATTERY (1u << 2)
+#define POWER_PCT_UNKNOWN     0xFFu  // On mains, VBUS does not show the battery
+
 typedef struct {
-    float   battery_voltage_v;
-    uint8_t battery_pct;
-    uint8_t flags;         // bit 0: MAINS_PRESENT, 1: CHARGING, 2: ON_BATTERY
+    float   battery_voltage_v; // VIN_SENS before the divider (VBUS)
+    uint8_t battery_pct;       // 0-100, or POWER_PCT_UNKNOWN
+    uint8_t flags;             // POWER_FLAG_*
 } DtoPower_t;
 
 typedef struct {
@@ -182,6 +194,7 @@ typedef struct {
 typedef struct {
     uint16_t frc_sens_raw;    // Lectura cruda ADC0 (0-4095)
     uint16_t bub_sens_raw;    // Lectura cruda ADC1 (0-4095)
+    uint16_t vin_sens_raw;    // ADC2 (0-4095), promedio entre reportes
     float    frc_sens_v;      // Tensión en canal ADC0 (0.0 - 3.3 V)
     float    bub_sens_v;      // Tensión en canal ADC1 (0.0 - 3.3 V)
     uint16_t motor_stallguard;// Registro SG_RESULT del TMC2209

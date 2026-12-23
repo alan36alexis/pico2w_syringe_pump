@@ -3,6 +3,8 @@
 #include "crosscore_cmd.h"
 #include "mqtt_client.h" // For default macros
 #include "serial_consumer.h"
+#include "system_events.h"
+#include <stddef.h>
 #include <string.h>
 #include <stdio.h>
 #include "hardware/flash.h"
@@ -28,9 +30,17 @@ extern TMC2209_t *global_motor;
 // Multiplo de FLASH_PAGE_SIZE (256 B): 4 paginas = 1024 bytes (aloja ~850 B de SystemConfig_t)
 #define CONFIG_FLASH_BUF_SIZE (4 * FLASH_PAGE_SIZE)
 
+// Registro de apagado: página siguiente del mismo sector. Tiene magic propio, así
+// que agregarlo no invalida la configuración de equipos ya programados.
+#define SHUTDOWN_REC_OFFSET CONFIG_FLASH_BUF_SIZE
+#define SHUTDOWN_REC_MAGIC 0x50574F31
+#define SECTOR_WRITE_SIZE (CONFIG_FLASH_BUF_SIZE + FLASH_PAGE_SIZE)
+
 SystemConfig_t g_sys_config;
 volatile bool g_calibration_dirty = false;
 static SemaphoreHandle_t g_config_mutex = NULL;
+static ShutdownRecord_t s_shutdown_rec;  // magic == 0 si no hay registro
+static bool s_config_loaded = false;     // Evita guardar una config aún vacía
 
 static void config_lock(void) {
     if (g_config_mutex == NULL) {
@@ -43,6 +53,13 @@ static void config_unlock(void) {
     if (g_config_mutex != NULL) {
         xSemaphoreGive(g_config_mutex);
     }
+}
+
+static uint32_t shutdown_checksum(const ShutdownRecord_t *rec) {
+    uint32_t sum = 0;
+    const uint8_t *p = (const uint8_t *)rec;
+    for (size_t i = 0; i < offsetof(ShutdownRecord_t, checksum); i++) sum += p[i];
+    return sum;
 }
 
 static uint32_t calculate_checksum(SystemConfig_t *cfg) {
@@ -62,6 +79,17 @@ void config_manager_init(void) {
         g_config_mutex = xSemaphoreCreateMutex();
     }
 
+    const ShutdownRecord_t *flash_rec =
+        (const ShutdownRecord_t *)(XIP_BASE + CONFIG_FLASH_OFFSET + SHUTDOWN_REC_OFFSET);
+    if (flash_rec->magic == SHUTDOWN_REC_MAGIC &&
+        shutdown_checksum(flash_rec) == flash_rec->checksum) {
+        s_shutdown_rec = *flash_rec;
+        serial_log("SYS", "last_off reason=%s st=%u vbus=%.2fV enc=%ld prg=%.1f%%",
+                   s_shutdown_rec.reason == POWER_OFF_BATTERY ? "battery" : "user",
+                   s_shutdown_rec.fsm_state, s_shutdown_rec.vbus_v,
+                   (long)s_shutdown_rec.encoder_count, s_shutdown_rec.progress_pct);
+    }
+
     // Read from flash. XIP_BASE is starting address of execute-in-place flash.
     const SystemConfig_t *flash_cfg = (const SystemConfig_t *) (XIP_BASE + CONFIG_FLASH_OFFSET);
 
@@ -78,6 +106,7 @@ void config_manager_init(void) {
 
     if (valid) {
         memcpy(&g_sys_config, flash_cfg, sizeof(SystemConfig_t));
+        s_config_loaded = true;
         if (g_sys_config.thresh_syringe_contact_v <= 0.0f) g_sys_config.thresh_syringe_contact_v = ADC_THRESH_SYRINGE_REACHED_V_DEFAULT;
         if (g_sys_config.thresh_occlusion_v <= 0.0f)       g_sys_config.thresh_occlusion_v       = ADC_THRESH_OCCLUSION_V_DEFAULT;
         if (g_sys_config.thresh_occ_release_v <= 0.0f)     g_sys_config.thresh_occ_release_v     = ADC_THRESH_OCC_RELEASE_V_DEFAULT;
@@ -168,19 +197,22 @@ void config_manager_init(void) {
         strncpy(g_sys_config.mqtt_ip, g_sys_config.wifi_profiles[0].mqtt_ip, MAX_IP_LEN - 1);
         g_sys_config.mqtt_port = g_sys_config.wifi_profiles[0].mqtt_port;
 
+        s_config_loaded = true;
         // Guardar valores por defecto en Flash
         config_manager_save(true);
     }
 }
 
-bool config_manager_save(bool override_motor_check) {
-    config_lock();
+static bool save_locked(bool override_motor_check) {
+    if (!s_config_loaded) {
+        serial_log("!CFG", "ERR=save_aborted reason=not_loaded");
+        return false;
+    }
 
     // Check motor status first
     if (!override_motor_check && global_motor != NULL) {
         if (tmc2209_is_moving(global_motor)) {
             serial_log("!CFG", "ERR=save_aborted reason=motor_moving");
-            config_unlock();
             return false;
         }
     }
@@ -189,14 +221,17 @@ bool config_manager_save(bool override_motor_check) {
                    "SystemConfig_t exceeds CONFIG_FLASH_BUF_SIZE!");
 
     // Prepare buffer. MUST be a multiple of FLASH_PAGE_SIZE (256 bytes)
-    uint8_t flash_buffer[CONFIG_FLASH_BUF_SIZE];
-    memset(flash_buffer, 0, CONFIG_FLASH_BUF_SIZE);
+    // Estático (protegido por el mutex) para no exigir stack a cada tarea
+    static uint8_t flash_buffer[SECTOR_WRITE_SIZE];
+    memset(flash_buffer, 0, sizeof(flash_buffer));
 
     g_sys_config.magic = CONFIG_MAGIC_WORD;
     g_sys_config.crc = calculate_checksum(&g_sys_config);
     memcpy(flash_buffer, &g_sys_config, sizeof(SystemConfig_t));
+    // El borrado afecta a todo el sector: reescribir también el registro de apagado
+    memcpy(flash_buffer + SHUTDOWN_REC_OFFSET, &s_shutdown_rec, sizeof(s_shutdown_rec));
 
-    serial_log("CFG", "flash_write start bytes=%u", (unsigned)CONFIG_FLASH_BUF_SIZE);
+    serial_log("CFG", "flash_write start bytes=%u", (unsigned)SECTOR_WRITE_SIZE);
     
     // Pause execution of the other core
     multicore_lockout_start_blocking();
@@ -206,7 +241,7 @@ bool config_manager_save(bool override_motor_check) {
     
     // Perform Flash operations safely
     flash_range_erase(CONFIG_FLASH_OFFSET, FLASH_SECTOR_SIZE);
-    flash_range_program(CONFIG_FLASH_OFFSET, flash_buffer, CONFIG_FLASH_BUF_SIZE);
+    flash_range_program(CONFIG_FLASH_OFFSET, flash_buffer, SECTOR_WRITE_SIZE);
 
     // Re-enable interrupts
     restore_interrupts(ints);
@@ -214,9 +249,25 @@ bool config_manager_save(bool override_motor_check) {
     // Resume Core 1
     multicore_lockout_end_blocking();
 
-    config_unlock();
     serial_log("CFG", "flash_write done");
     return true;
+}
+
+bool config_manager_save(bool override_motor_check) {
+    config_lock();
+    bool ok = save_locked(override_motor_check);
+    config_unlock();
+    return ok;
+}
+
+bool config_manager_save_shutdown(const ShutdownRecord_t *rec) {
+    config_lock();
+    s_shutdown_rec = *rec;
+    s_shutdown_rec.magic = SHUTDOWN_REC_MAGIC;
+    s_shutdown_rec.checksum = shutdown_checksum(&s_shutdown_rec);
+    bool ok = save_locked(false);
+    config_unlock();
+    return ok;
 }
 
 bool config_wifi_profile_add(const char *ssid, const char *pass, const char *mqtt_ip, uint16_t mqtt_port) {

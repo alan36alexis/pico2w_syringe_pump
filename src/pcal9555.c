@@ -1,6 +1,8 @@
 #include "pcal9555.h"
 #include "i2c_bus.h"
 #include "system_config.h"
+#include "FreeRTOS.h"
+#include "semphr.h"
 #include <stdio.h>
 
 #define PCAL9555_I2C_TIMEOUT_MS 50
@@ -9,6 +11,9 @@ static uint8_t  s_device_addr     = PCAL9555_I2C_ADDR_DEFAULT;
 static uint16_t s_cached_outputs  = 0xFFFF;
 static uint16_t s_cached_dir      = 0xFFFF;
 static bool     s_initialized     = false;
+// Protege el leer-modificar-escribir de las salidas: varias tareas manejan pines
+// distintos y una escritura cruzada podría bajar OFF_CNTL.
+static SemaphoreHandle_t s_out_mutex = NULL;
 
 // Helper estático para escribir un par de registros de 16 bits (Puerto 0 y Puerto 1)
 static bool write_register_pair(uint8_t reg_port0, uint16_t val) {
@@ -36,6 +41,11 @@ static bool read_register_pair(uint8_t reg_port0, uint16_t *val) {
     return false;
 }
 
+bool pcal9555_read_output_state(uint16_t *outputs, uint16_t *dir_mask) {
+    return read_register_pair(PCAL9555_REG_OUT_PORT0, outputs) &&
+           read_register_pair(PCAL9555_REG_CONFIG_PORT0, dir_mask);
+}
+
 bool pcal9555_is_connected(void) {
     // Intenta leer el registro de configuración (0x06 / 0x07)
     uint16_t dummy = 0;
@@ -45,6 +55,13 @@ bool pcal9555_is_connected(void) {
 bool pcal9555_init(const pcal9555_config_t *cfg) {
     if (!i2c_bus_init()) {
         return false;
+    }
+
+    if (s_out_mutex == NULL) {
+        s_out_mutex = xSemaphoreCreateMutex();
+        if (s_out_mutex == NULL) {
+            return false;
+        }
     }
 
     if (cfg != NULL && cfg->i2c_addr != 0) {
@@ -124,13 +141,18 @@ bool pcal9555_read_pin(uint8_t pin, bool *val) {
 }
 
 bool pcal9555_write_all_outputs(uint16_t pin_values) {
-    s_cached_outputs = pin_values;
-    return write_register_pair(PCAL9555_REG_OUT_PORT0, s_cached_outputs);
+    return pcal9555_write_pins(pin_values, 0xFFFF);
 }
 
 bool pcal9555_write_pins(uint16_t pin_values, uint16_t pin_mask) {
-    uint16_t new_out = (s_cached_outputs & ~pin_mask) | (pin_values & pin_mask);
-    return pcal9555_write_all_outputs(new_out);
+    if (s_out_mutex == NULL) {
+        return false; // pcal9555_init() no se ejecutó
+    }
+    xSemaphoreTake(s_out_mutex, portMAX_DELAY);
+    s_cached_outputs = (s_cached_outputs & ~pin_mask) | (pin_values & pin_mask);
+    bool ok = write_register_pair(PCAL9555_REG_OUT_PORT0, s_cached_outputs);
+    xSemaphoreGive(s_out_mutex);
+    return ok;
 }
 
 bool pcal9555_write_pin(uint8_t pin, bool val) {

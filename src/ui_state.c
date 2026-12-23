@@ -76,6 +76,13 @@ void ui_state_update_from_system_event(const SystemEvent_t *ev) {
         }
         break;
     }
+    case EV_PWR_BATTERY_UPD:
+        // Con AC activa la carga no se puede medir: se conserva la última
+        if (ev->payload.power.battery_pct != POWER_PCT_UNKNOWN) {
+            s_state.battery_pct = ev->payload.power.battery_pct;
+            s_state.battery_pct_valid = true;
+        }
+        break;
     case EV_ALARM_OCCLUSION:
     case EV_ALARM_EOT:
     case EV_ALARM_DRV_FAULT:

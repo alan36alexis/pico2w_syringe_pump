@@ -4,8 +4,7 @@
 #include "mqtt_consumer.h"
 #include "serial_consumer.h"
 #include "system_queues.h"
-#include "io_expander.h"
-#include "mock_pcal9555.h"
+#include "power_manager.h"
 
 // Descomentar o comentar esta linea para habilitar/deshabilitar el monitoreo de
 // salud del sistema
@@ -419,16 +418,8 @@ static void task_init(void *params) {
                  .trigger = 0,
                  .success = g_sys_config.calibration_valid}));
 
-  // Inicializacion del bus I2C0 y del expansor PCAL9555
-  if (io_expander_init(NULL)) {
-    io_expander_start_task(1);
-    serial_log("SYS", "i2c_exp=OK addr=0x%02X", PCAL9555_I2C_ADDR_DEFAULT);
-  } else {
-    serial_log("!SYS", "i2c_exp=NOT_FOUND addr=0x%02X", PCAL9555_I2C_ADDR_DEFAULT);
-#ifdef ENABLE_MOCK_PCAL9555
-    mock_pcal9555_start_task(1);
-#endif
-  }
+  // El bus I2C0 y el PCAL9555 los inicializa la tarea "Power" (power_manager.c),
+  // que debe enclavar la alimentación antes que cualquier otra inicialización.
 
   // Inicializacion de GPIO y Wi-Fi chip (CYW43)
   if (cyw43_arch_init_with_country(CYW43_COUNTRY_WORLDWIDE)) {
@@ -653,6 +644,10 @@ static void task_tft(void *params) {
       update_progress = true;
     }
 
+    if (state.battery_pct_valid) {
+      set_var_value_battery_charge(state.battery_pct);
+    }
+
      // --- Actualización del medidor de oclusión ---
     actualizar_porcentaje_oclusion(state.frc_sense_v);
 
@@ -697,6 +692,9 @@ void core0_main_setup(void) {
   cmd_gate_init();
   ui_events_init();
   ui_state_init();
+
+  // Primero la alimentación: enclava OFF_CNTL apenas arranca el scheduler
+  power_manager_start();
 
   // EDA broker and consumers
   event_broker_start();

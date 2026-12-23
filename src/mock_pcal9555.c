@@ -14,11 +14,12 @@
 // Estado por defecto simulado:
 // P0_0: SW_PLAY_STOP   = 1 (reposo, pull-up)
 // P0_1: SW_BOLUS       = 1 (reposo, pull-up)
-// P0_2: SW_DETECT_H    = 0 (pulsador ON/OFF; activo bajo, 0 = pulsado)
+// P0_2: SW_DETECT_N    = 1 (pulsador ON/OFF en reposo; activo bajo)
 // P1_1: CHRG_STATUS    = 0 (cargador presente)
 // P1_2: BATT_INSTALL   = 0 (batería instalada)
 // Demás pines con pull-up en 1
-static volatile uint16_t s_mock_inputs = (1u << EXP_PIN_SW_PLAY_STOP) | (1u << EXP_PIN_SW_BOLUS);
+static volatile uint16_t s_mock_inputs = (1u << EXP_PIN_SW_PLAY_STOP) | (1u << EXP_PIN_SW_BOLUS) |
+                                         (1u << EXP_PIN_SW_DETECT_N);
 static TaskHandle_t s_mock_task_handle = NULL;
 
 void mock_pcal9555_set_pin(uint8_t pin, bool level) {
@@ -33,7 +34,7 @@ void mock_pcal9555_set_pin(uint8_t pin, bool level) {
 
 static void task_mock_pcal9555(void *params) {
     (void)params;
-    serial_log("SYS", "mock_pcal=INIT play=1 bolus=1 det=0 chrg=0 batt=0");
+    serial_log("SYS", "mock_pcal=INIT play=1 bolus=1 det=1 chrg=0 batt=0");
 
     // Emisión inicial para sincronizar el snapshot de los consumidores EDA
     CORE0_EMIT(EV_ACT_IO_EXP_INPUT, param, (uint32_t)s_mock_inputs);

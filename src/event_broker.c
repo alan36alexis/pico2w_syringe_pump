@@ -3,6 +3,7 @@
 #include "config_manager.h"
 #include "syringe_pump_api.h"
 #include "cmd_gate.h"
+#include "power_manager.h"
 #include <stdio.h>
 
 #define BROKER_PRIORITY    4
@@ -18,6 +19,7 @@ static void broker_side_effects(const SystemEvent_t *ev) {
     Pump_UpdatePressure(ev->payload.force.mmhg);
   if (ev->id == EV_APP_FSM_STATE)
     cmd_gate_update_fsm_state((Core1State_t)ev->payload.fsm.state_to);
+  power_manager_on_event(ev);
 }
 
 // Flash persistence pauses Core 1 (multicore lockout) for the whole sector

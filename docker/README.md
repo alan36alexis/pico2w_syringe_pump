@@ -274,7 +274,7 @@ mosquitto_pub -h localhost -t "bj/bj-deadbeef/cmd" -m '{"cid":15,"cmd":"fsm_rese
 ### Prueba 11: Inyección y Verificación de Telemetría Real-time
 Verifica en la página **Real-time** (`http://localhost:1880/dashboard/realtime`) los niveles y sensores físicos:
 ```bash
-# 1. Simular batería baja en VIN_SENS (<12V inicia apagado):
+# 1. Simular batería baja en VIN_SENS (<12V; el simulador no reproduce el apagado):
 mosquitto_pub -h localhost -t "bj/bj-deadbeef/sim_fault" -m "sim_vin,11.5"
 
 # 2. Simular batería 100% cargada (16.8V en 4S):

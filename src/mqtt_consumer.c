@@ -44,7 +44,7 @@ typedef struct {
     float    vin_sens_v;
     uint8_t  pcal_sw_play_stop;
     uint8_t  pcal_sw_bolus;
-    uint8_t  pcal_sw_detect_h;
+    uint8_t  pcal_sw_detect_n;
     uint8_t  pcal_chrg_status;
     uint8_t  pcal_batt_install;
 } MqttSnapshot_t;
@@ -59,7 +59,7 @@ static MqttSnapshot_t s_snap = {
     .motor_stallguard = 240,
     .pcal_sw_play_stop = 1,
     .pcal_sw_bolus = 1,
-    .pcal_sw_detect_h = 0,
+    .pcal_sw_detect_n = 1,
     .pcal_chrg_status = 0,
     .pcal_batt_install = 0
 };
@@ -88,7 +88,7 @@ static void apply_event(const SystemEvent_t *ev) {
             uint32_t p = ev->payload.param;
             s_snap.pcal_sw_play_stop = (p & (1u << EXP_PIN_SW_PLAY_STOP)) ? 1 : 0;
             s_snap.pcal_sw_bolus     = (p & (1u << EXP_PIN_SW_BOLUS)) ? 1 : 0;
-            s_snap.pcal_sw_detect_h  = (p & (1u << EXP_PIN_SW_DETECT_H)) ? 1 : 0;
+            s_snap.pcal_sw_detect_n  = (p & (1u << EXP_PIN_SW_DETECT_N)) ? 1 : 0;
             s_snap.pcal_chrg_status  = (p & (1u << EXP_PIN_CHRG_STATUS)) ? 1 : 0;
             s_snap.pcal_batt_install = (p & (1u << EXP_PIN_BATT_INSTALL)) ? 1 : 0;
         }
@@ -125,7 +125,8 @@ static void apply_event(const SystemEvent_t *ev) {
         s_snap.battery_voltage_v = ev->payload.power.battery_voltage_v;
         s_snap.battery_pct       = ev->payload.power.battery_pct;
         s_snap.vin_sens_v        = ev->payload.power.battery_voltage_v;
-        s_snap.vin_sens_raw      = (uint16_t)((ev->payload.power.battery_voltage_v / 11.0f) * 4095.0f / 3.3f);
+        s_snap.vin_sens_raw      = (uint16_t)(ev->payload.power.battery_voltage_v / VIN_SENS_DIVIDER_RATIO *
+                                                VIN_SENS_ADC_MAX / VIN_SENS_ADC_VREF + 0.5f);
         break;
     case EV_SYS_HEAP_UPD:
         s_snap.free_heap_bytes = ev->payload.sys_health.free_heap_bytes;
@@ -158,7 +159,7 @@ static void publish_realtime(void) {
              "\"bub_sens_v\":%.3f,\"bub_sens_raw\":%u,"
              "\"vin_sens_v\":%.2f,\"vin_sens_raw\":%u},"
              "\"pcal9555\":{\"sw_play_stop\":%u,\"sw_bolus\":%u,"
-             "\"sw_detect_h\":%u,\"chrg_status\":%u,\"batt_install\":%u},"
+             "\"sw_detect_n\":%u,\"chrg_status\":%u,\"batt_install\":%u},"
              "\"motor\":{\"ena\":%u,\"dir\":%u,\"dir_str\":\"%s\",\"stallguard\":%u}}",
              (unsigned)s_snap.lsw_start, (unsigned)s_snap.lsw_end,
              (long)s_snap.encoder_count, s_snap.position_mm,
@@ -166,7 +167,7 @@ static void publish_realtime(void) {
              s_snap.bub_sens_v, (unsigned)s_snap.bub_sens_raw,
              s_snap.vin_sens_v, (unsigned)s_snap.vin_sens_raw,
              (unsigned)s_snap.pcal_sw_play_stop, (unsigned)s_snap.pcal_sw_bolus,
-             (unsigned)s_snap.pcal_sw_detect_h, (unsigned)s_snap.pcal_chrg_status,
+             (unsigned)s_snap.pcal_sw_detect_n, (unsigned)s_snap.pcal_chrg_status,
              (unsigned)s_snap.pcal_batt_install,
              (unsigned)s_snap.motor_ena, (unsigned)s_snap.motor_dir, dir_str,
              (unsigned)s_snap.motor_stallguard);
@@ -223,6 +224,24 @@ static void publish_alarm_on_event(const SystemEvent_t *ev) {
     mqtt_client_publish_qos1(topic_event(), buf);
 }
 
+static void publish_power_info_on_event(const SystemEvent_t *ev) {
+    const char *msg = "power_off_blocked";
+    if (ev->id == EV_PWR_SHUTDOWN)
+        msg = (ev->payload.param == POWER_OFF_BATTERY) ? "power_off_battery" : "power_off_user";
+    char buf[64];
+    snprintf(buf, sizeof(buf), "{\"type\":\"info\",\"msg\":\"%s\"}", msg);
+    mqtt_client_publish_qos1(topic_event(), buf);
+}
+
+static void publish_on_event(const SystemEvent_t *ev) {
+    if (ev->id == EV_APP_FSM_STATE)
+        publish_fsm_on_event(ev);
+    else if (EV_IS_ALARM(ev->id))
+        publish_alarm_on_event(ev);
+    else if (ev->id == EV_PWR_SHUTDOWN || ev->id == EV_PWR_OFF_BLOCKED)
+        publish_power_info_on_event(ev);
+}
+
 static void task_mqtt_consumer(void *arg) {
     (void)arg;
     SystemEvent_t ev;
@@ -236,18 +255,12 @@ static void task_mqtt_consumer(void *arg) {
         // Short timeout drives rate-based cadence without burning CPU
         if (xQueueReceive(g_mqtt_q, &ev, pdMS_TO_TICKS(100)) == pdTRUE) {
             apply_event(&ev);
-            if (ev.id == EV_APP_FSM_STATE)
-                publish_fsm_on_event(&ev);
-            else if (EV_IS_ALARM(ev.id))
-                publish_alarm_on_event(&ev);
+            publish_on_event(&ev);
 
             // Drain burst without blocking
             while (xQueueReceive(g_mqtt_q, &ev, 0) == pdTRUE) {
                 apply_event(&ev);
-                if (ev.id == EV_APP_FSM_STATE)
-                    publish_fsm_on_event(&ev);
-                else if (EV_IS_ALARM(ev.id))
-                    publish_alarm_on_event(&ev);
+                publish_on_event(&ev);
             }
         }
 
