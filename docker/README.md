@@ -280,10 +280,10 @@ mosquitto_pub -h localhost -t "bj/bj-deadbeef/sim_fault" -m "sim_vin,11.5"
 # 2. Simular batería 100% cargada (16.8V en 4S):
 mosquitto_pub -h localhost -t "bj/bj-deadbeef/sim_fault" -m "sim_vin,16.8"
 
-# 3. Simular apagado por Switch ON/OFF principal (P0_2: SW_DETECT_H = 1):
+# 3. Simular pulsador ON/OFF en reposo (P0_2: SW_DETECT_H = 1):
 mosquitto_pub -h localhost -t "bj/bj-deadbeef/sim_fault" -m "sim_pcal,sw_detect_h,1"
 
-# 4. Simular encendido por Switch ON/OFF principal (P0_2: SW_DETECT_H = 0):
+# 4. Simular pulsador ON/OFF presionado (P0_2: SW_DETECT_H = 0):
 mosquitto_pub -h localhost -t "bj/bj-deadbeef/sim_fault" -m "sim_pcal,sw_detect_h,0"
 
 # 5. Limpiar y volver a condiciones nominales (15.6V nominal):

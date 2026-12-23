@@ -13,8 +13,9 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-23)
 [ ] No se emiten 'EV_APP_SESSION_*' (telemetry/session en 0), ni las alarmas
     'EV_ALARM_OCCLUSION' / 'EV_ALARM_EOT', ni eventos 'EV_PWR_*'.
 [ ] 'ui_state.c' llama a 'cmd_gate_update_fsm_state()' (solo debe el broker).
-[ ] Definir P0_2 del PCAL9555: detección de jeringa (pinout.txt,
-    system_config.h), switch ON/OFF (MQTT_CONTRACT.md) o pulsador de encendido.
+[ ] P0_2 es el pulsador de encendido (activo bajo): el mock y el simulador
+    arrancan con 'sw_detect_h = 0' (pulsado); el reposo debe ser 1. Revisar
+    además 'EV_ACT_SYRINGE_DET' (sin emisor: no hay detección de jeringa).
 [ ] Credenciales Wi-Fi de fábrica versionadas en 'headers/mqtt_client.h'.
 [ ] El checksum de 'SystemConfig_t' es una suma de bytes, no CRC32.
 

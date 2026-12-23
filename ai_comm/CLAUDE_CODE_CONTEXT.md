@@ -75,12 +75,13 @@ lib/
   tft_touch_module/     ← submódulo git: proyecto EEZ Studio y firmware original de la UI
 ui/                     ← código generado por EEZ Studio
 eez/, lvgl/, freertos/  ← librerías
+ai_comm/                ← contexto, contratos, pinout y TODO (leer primero)
 tools/fsm_test/         ← test golden de la FSM, compilable en host (sin Pico SDK)
 docker/                 ← mosquitto + Node-RED + simulador (desarrollo offline)
 nodered/                ← pump_simulator.py (los flows están en docker/)
 ```
 
-**Documentos de contrato (raíz del repo) — consultarlos antes de tocar el área correspondiente:**
+**Documentos de contrato (carpeta `ai_comm/`) — consultarlos antes de tocar el área correspondiente:**
 
 | Documento | Área |
 |---|---|

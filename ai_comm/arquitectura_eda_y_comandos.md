@@ -71,7 +71,7 @@ Corre en Core 0 con la prioridad más alta (Prioridad 4):
   - `EV_ACT_PRESSURE` / `EV_ACT_PRESSURE_OCC`: Presión / umbral de oclusión *(definidos, sin emisor)*.
   - `EV_HW_CORE1_STATUS`: estado de hardware a 2 Hz (ADC, LSW, motor).
   - `EV_ACT_LSW_END`: Activación del switch de fin de carrera.
-  - `EV_ACT_SYRINGE_DET`: Jeringa detectada o retirada.
+  - `EV_ACT_SYRINGE_DET`: definido sin emisor (el hardware no tiene detección de jeringa).
 * **Cinemática y Encoder PIO:**
   - `EV_MOT_ENCODER`, `EV_MOT_SPEED`, `EV_MOT_PROGRESS`: Conteo de encoder, velocidad y progreso de la infusión.
   - `EV_MOT_CORRECTION`: Correcciones de posición aplicadas en lazo cerrado (`closed_loop.c`).

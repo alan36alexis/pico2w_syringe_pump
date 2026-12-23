@@ -115,7 +115,7 @@ Publicado cada **500 ms** (2 Hz) con QoS 0. Expone el estado eléctrico y físic
 | **`adc.vin_sens_raw`** | int | 0 – 4095 | Lectura cruda de 12 bits en pin ADC2 (`VIN_SENS`, GP28). $V_{\text{pin}} = V_{\text{IN}} / 11$ |
 | **`pcal9555.sw_play_stop`** | int (0/1) | 0 = pulsado, 1 = reposo | P0_0: Pulsador de Arranque / Pausa |
 | **`pcal9555.sw_bolus`** | int (0/1) | 0 = pulsado, 1 = reposo | P0_1: Pulsador de Bolo / Purga manual |
-| **`pcal9555.sw_detect_h`** ⚠️ | int (0/1) | 0 = ON, 1 = OFF | P0_2: **Switch principal ON / OFF** del equipo (`0 = Encendido`, `1 = Apagado`) |
+| **`pcal9555.sw_detect_h`** | int (0/1) | 0 = pulsado, 1 = reposo | P0_2: **Pulsador de encendido / apagado** del equipo |
 | **`pcal9555.chrg_status`** | int (0/1) | 0 = cargando, 1 = standby | P1_1: Indicador de estado del cargador de litio (Open-drain activo bajo) |
 | **`pcal9555.batt_install`** | int (0/1) | 0 = instalada, 1 = desconectada | P1_2: Detección de presencia física del pack de batería |
 | **`motor.ena`** | int (0/1) | 0 = libre, 1 = habilitado | Señal de habilitación hacia driver TMC2209 (`MOTOR_ENA_PIN`, GP8) |
@@ -123,9 +123,9 @@ Publicado cada **500 ms** (2 Hz) con QoS 0. Expone el estado eléctrico y físic
 | **`motor.dir_str`** | string | `"FORWARD"`, `"REVERSE"`, `"IDLE"` | Dirección física en formato legible |
 | **`motor.stallguard`** | int | 0 – 1023 | Registro de esfuerzo mecánico `SG_RESULT` del TMC2209 (< 60 indica bloqueo/stall) |
 
-> ⚠️ **Definición de P0_2 sin resolver:** este contrato lo describe como switch ON/OFF del equipo,
-> `pinout.txt` y `system_config.h` como detección de jeringa instalada, y `TODO_notes.txt` como pulsador
-> de encendido. Confirmar contra el esquemático antes de usar la señal.
+> **P0_2** es un **pulsador** de encendido/apagado (el hardware no tiene detección de jeringa).
+> El mock del firmware y el simulador arrancan con `sw_detect_h = 0`, que equivale a "pulsado":
+> falta cambiar su valor de reposo a `1`.
 
 #### Calibración y Modelado Matemático de `VIN_SENS`:
 El circuito cuenta con un divisor resistivo de precisión:
@@ -332,7 +332,7 @@ Publicado con **QoS 0** durante pruebas unitarias, de integración o validación
 | `fault_bubble` | `fault_bubble` | Hace caer el voltaje del sensor óptico `BUB_SENS` a < 0.5V, emitiendo alarma `{"type":"alarm","code":"bub","level":2}` y pasando a `ST_FAULT`. |
 | `fault_clear` | `fault_clear` | Restablece las presiones normales, limpia las alarmas activas y cancela todos los overrides de sensores. |
 | `sim_vin,<volts>` | `sim_vin,11.5` | Sobreescribe la lectura de batería/cargador en voltios reales. Permite verificar advertencias de batería baja (<12V) o carga completa (16.8V). |
-| `sim_pcal,<pin>,<val>` | `sim_pcal,sw_detect_h,1` | Sobreescribe una entrada del expansor PCAL9555 (`sw_play_stop`, `sw_bolus`, `sw_detect_h`, `chrg_status`, `batt_install`). Permite probar el switch ON/OFF principal. |
+| `sim_pcal,<pin>,<val>` | `sim_pcal,sw_detect_h,1` | Sobreescribe una entrada del expansor PCAL9555 (`sw_play_stop`, `sw_bolus`, `sw_detect_h`, `chrg_status`, `batt_install`). Permite probar el pulsador de encendido/apagado. |
 | `sim_lsw,<pin>,<val>` | `sim_lsw,start,1` | Sobreescribe los finales de carrera físicos (`start` o `end`) con 0 (libre) o 1 (activado). |
 
 ---

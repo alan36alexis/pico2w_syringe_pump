@@ -7,7 +7,7 @@
  *   - Productor: task_ui_input (encoder, keys, touch)
  *   - Consumidores: task_tft (touch → LVGL), task_hmi (keys/encoder → pump_hmi)
  *
- * Ver UI_BJ_CONTRACT.md para el diseño completo.
+ * Ver ai_comm/UI_BJ_CONTRACT.md para el diseño completo.
  */
 
 #ifndef UI_EVENTS_H

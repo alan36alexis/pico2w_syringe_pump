@@ -129,7 +129,7 @@
 // Canales individuales del PCAL9555 (0 a 15)
 #define EXP_PIN_SW_PLAY_STOP 0    // P0_0 (IN, Pulsador Play/Stop)
 #define EXP_PIN_SW_BOLUS 1        // P0_1 (IN, Pulsador Bolo)
-#define EXP_PIN_SW_DETECT_H 2     // P0_2 (IN, Deteccion de jeringa)
+#define EXP_PIN_SW_DETECT_H 2     // P0_2 (IN, Pulsador encendido/apagado)
 #define EXP_PIN_LED_ALARM 3       // P0_3 (OUT, LED Alarma)
 #define EXP_PIN_LED_BATT_STATUS 4 // P0_4 (OUT, LED Estado Bateria)
 #define EXP_PIN_P0_5_AUX 5        // P0_5 (NC, Auxiliar no conectado)

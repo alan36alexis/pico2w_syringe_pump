@@ -14,7 +14,7 @@
 // Estado por defecto simulado:
 // P0_0: SW_PLAY_STOP   = 1 (reposo, pull-up)
 // P0_1: SW_BOLUS       = 1 (reposo, pull-up)
-// P0_2: SW_DETECT_H    = 0 (jeringa detectada / switch ON)
+// P0_2: SW_DETECT_H    = 0 (pulsador ON/OFF; activo bajo, 0 = pulsado)
 // P1_1: CHRG_STATUS    = 0 (cargador presente)
 // P1_2: BATT_INSTALL   = 0 (batería instalada)
 // Demás pines con pull-up en 1

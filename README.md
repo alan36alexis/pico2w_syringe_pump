@@ -44,7 +44,7 @@ El kernel de FreeRTOS en el Core 0 administra las tareas de red, telemetría, co
 | `CLI` | `task_cli` | 1 | 768 w (3072 B)<br>*(MINIMAL × 6)* | [`src/core0_main.c`](src/core0_main.c) | Activa | Línea de comandos por consola serie (UART/USB CDC): lectura no bloqueante de caracteres, soporte de retroceso/eco y envío a `cmd_dispatch_string()`. |
 | `Blinky` | `task_blinky` | 1 | 512 w (2048 B)<br>*(MINIMAL × 4)* | [`src/core0_main.c`](src/core0_main.c) | Activa | Indicador visual LED onboard (CYW43): pulso rápido con Wi-Fi conectado, pulso lento en espera o latido mínimo de bajo consumo si Wi-Fi está apagado. |
 | `WiFi_Keepalive` | `wifi_keepalive_task` | 1 | 2048 w (8192 B) | [`src/core0_main.c`](src/core0_main.c) | Activa (lanzada por `Init`) | Supervisa periódicamente (cada 5 s; reintento cada 60 s si no hay red) el enlace TCP/IP Wi-Fi y ejecuta reconexiones automáticas si el link cae. |
-| `IO_Expander` | `task_io_expander` | 1 | 384 w (1536 B)<br>*(MINIMAL × 3)* | Def: [`src/io_expander.c`](src/io_expander.c)<br>Crea: [`src/io_expander.c`](src/io_expander.c) | Activa (si PCAL9555 responde) | Sondeo I2C a 20 Hz con debounce de 100 ms de pulsadores de hardware (Play/Stop, Bolo, presencia jeringa), verificación acústica inicial del buzzer (2 beeps) y emisión de `EV_ACT_IO_EXP_INPUT`. |
+| `IO_Expander` | `task_io_expander` | 1 | 384 w (1536 B)<br>*(MINIMAL × 3)* | Def: [`src/io_expander.c`](src/io_expander.c)<br>Crea: [`src/io_expander.c`](src/io_expander.c) | Activa (si PCAL9555 responde) | Sondeo I2C a 20 Hz con debounce de 100 ms de pulsadores de hardware (Play/Stop, Bolo, encendido/apagado), verificación acústica inicial del buzzer (2 beeps) y emisión de `EV_ACT_IO_EXP_INPUT`. |
 | `MockPCAL` | `task_mock_pcal9555` | 1 | 256 w (1024 B) | [`src/mock_pcal9555.c`](src/mock_pcal9555.c) | Solo si el PCAL9555 no responde | Emite entradas simuladas del expansor para operar sin el hardware. |
 | `CmdExample` | `task_example_internal_cmd` | 1 | 256 w (1024 B)<br>*(MINIMAL × 2)* | [`src/core0_main.c`](src/core0_main.c) | Activa | Tarea de prueba interna: inicializa parámetros clínicos de jeringa (`Pump_Init`, `Pump_SelectSyringe`) y permanece en reposo periódico. |
 | `SysMon` | `task_system_monitor` | 1 | 384 w (1536 B)<br>*(MINIMAL × 3)* | [`src/core0_main.c`](src/core0_main.c) | Condicional (`ENABLE_SYS_HEALTH_MONITOR`) | Diagnóstico de salud: lee la temperatura interna del micro vía ADC e imprime el *High Water Mark* (stack libre mínimo histórico) de cada tarea FreeRTOS activa. |
@@ -193,7 +193,7 @@ Se usan normalmente por la consola serial (el parser es común, así que MQTT ta
 
 El sistema usa una jerarquía de tópicos con ID de dispositivo para soporte multi-bomba.
 El `{id}` tiene el formato `bj-XXXXXXXX` derivado del ID único del chip (ej: `bj-a1b2c3d4`).
-Ver `MQTT_CONTRACT.md` en la raíz del repo para el contrato completo (esquemas JSON, QoS, diagramas).
+Ver [`ai_comm/MQTT_CONTRACT.md`](ai_comm/MQTT_CONTRACT.md) para el contrato completo (esquemas JSON, QoS, diagramas).
 
 #### Tópicos activos
 
@@ -261,13 +261,13 @@ Los tópicos `syringe_pump/*` y el monolítico `bj/{id}/telemetry` ya no se publ
 - [ ] Rutina de autochequeo inicial (POST) al boot.
 - [ ] Modo bajo consumo y monitoreo de energía (batería/red).
 
-> El backlog completo, priorizado y con contexto de cada item vive en [`TODO_notes.txt`](TODO_notes.txt).
+> El backlog completo, priorizado y con contexto de cada item vive en [`ai_comm/TODO_notes.txt`](ai_comm/TODO_notes.txt).
 
 ### Documentación
 
 | Documento | Contenido |
 |---|---|
-| [`CLAUDE_CODE_CONTEXT.md`](CLAUDE_CODE_CONTEXT.md) | **Arquitectura y reglas invariantes** — punto de entrada para desarrolladores y asistentes LLM |
-| [`MQTT_CONTRACT.md`](MQTT_CONTRACT.md) | Contrato MQTT: tópicos, esquemas JSON, QoS, envelope cmd/ack |
-| [`MEMORY_CONTRACT.md`](MEMORY_CONTRACT.md) | Layout de flash y reglas de persistencia |
-| [`UI_BJ_CONTRACT.md`](UI_BJ_CONTRACT.md) | Integración del módulo TFT/touch en Core 0 |
+| [`CLAUDE_CODE_CONTEXT.md`](ai_comm/CLAUDE_CODE_CONTEXT.md) | **Arquitectura y reglas invariantes** — punto de entrada para desarrolladores y asistentes LLM |
+| [`MQTT_CONTRACT.md`](ai_comm/MQTT_CONTRACT.md) | Contrato MQTT: tópicos, esquemas JSON, QoS, envelope cmd/ack |
+| [`MEMORY_CONTRACT.md`](ai_comm/MEMORY_CONTRACT.md) | Layout de flash y reglas de persistencia |
+| [`UI_BJ_CONTRACT.md`](ai_comm/UI_BJ_CONTRACT.md) | Integración del módulo TFT/touch en Core 0 |

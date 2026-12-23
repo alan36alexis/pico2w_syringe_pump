@@ -56,7 +56,7 @@ Mapeo completo de los pines
 |:-----:|:--------:|:-----------:|:------------------|:---------:|:------------:|:------:|:------------------------------------------------|
 |   0   |   P0_0   |    Pin 4    | SW_PLAY_STOP      |    IN     |      UP      |  LOW   | Pulsador Arranque / Pausa de infusión           |
 |   1   |   P0_1   |    Pin 5    | SW_BOLUS          |    IN     |      UP      |  LOW   | Pulsador Purga / Bolo manual                    |
-|   2   |   P0_2   |    Pin 6    | SW_DETECT_H       |    IN     |      UP      |  LOW   | Sensor / Switch detección jeringa instalada     |
+|   2   |   P0_2   |    Pin 6    | SW_DETECT_H       |    IN     |      UP      |  LOW   | Pulsador de encendido / apagado (ON/OFF)        |
 |   3   |   P0_3   |    Pin 7    | LED_ALARM         |    OUT    |     NONE     |  HIGH  | LED indicador visual de alarma                  |
 |   4   |   P0_4   |    Pin 8    | LED_BATT_STATUS   |    OUT    |     NONE     |  HIGH  | LED indicador de estado de batería / carga      |
 |   5   |   P0_5   |    Pin 9    | P0_5_AUX          |    NC     |      UP      |  N/A   | Auxiliar no utilizado (pull-up anti-flotación)  |
