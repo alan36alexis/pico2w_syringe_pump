@@ -8,8 +8,8 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-23)
 [ ] La pausa desde la TFT no funciona: 'ui_actions.c' envía "pause", que
     'cmd_dispatcher' no reconoce; el motor sigue dispensando.
 [ ] La burbuja no detiene el motor (ver sección 3).
-[ ] El envelope MQTT con espacios ('{"cid": 1, "cmd": "stop"}') no se parsea:
-    el comando se pierde, incluso 'stop', y no hay ACK.
+[ ] El porcentaje de batería y el modo (red / batería / cargando) se calculan
+    pero no se publican por MQTT; el dashboard estima el porcentaje por su cuenta.
 [ ] No se emiten 'EV_APP_SESSION_*' (telemetry/session en 0), ni las alarmas
     'EV_ALARM_OCCLUSION' / 'EV_ALARM_EOT'.
 [ ] 'ui_state.c' llama a 'cmd_gate_update_fsm_state()' (solo debe el broker).
@@ -262,7 +262,8 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-23)
 ---------------------------------------------------------------
 5. PENDIENTE - Infraestructura, Memoria y Red
 ---------------------------------------------------------------
-[ ] Mitigación Definitiva de Errores ERR_MEM (code=-1) en Publicaciones MQTT
+[~] (Aplicados niveles 1 y 2; lo crítico se reintenta. Falta medir en hardware)
+    Mitigación Definitiva de Errores ERR_MEM (code=-1) en Publicaciones MQTT
     - Contexto: La incorporación de 'telemetry/realtime' (341 bytes) sumada a
       la coincidencia periódica exacta de cadencias (500 ms y 1000 ms) y el
       vaciado en ráfaga instantánea agota los recursos internos del cliente MQTT
@@ -312,9 +313,10 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-23)
       'g_core0_event_q' / 'g_crosscore_event_q' y distribución hacia consumidores especializados:
       'serial_consumer', 'mqtt_consumer' y 'hmi_consumer'.
 [x] Telemetría Multi-Rate en Tiempo Real:
-    - Publicación periódica desacoplada: 'telemetry/sensors' (2 Hz),
-      'telemetry/realtime' (2 Hz con PCAL9555, ADC, encoder y drivers),
-      'telemetry/motion' (1 Hz) y 'telemetry/session' (0.5 Hz).
+    - 'telemetry/realtime' (2 Hz: PCAL9555, ADC, encoder y drivers) y
+      'telemetry/session' (1 Hz: volumen, caudal, presión, avance).
+    - Estado actual retenido en 'bj/{device_id}/state'.
+    - Colas de salida separadas: la telemetría no desplaza alarmas, estado ni ACK.
     - Mecanismo Anti-Bufferbloat: descarte del paquete más antiguo
       (*drop-oldest*) ante congestión de transporte Wi-Fi.
 [x] Contrato MQTT Oficial Formalizado ('MQTT_CONTRACT.md'):

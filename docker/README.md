@@ -29,10 +29,9 @@ El stack definido en [`docker/docker-compose.yml`](docker-compose.yml) orquesta 
 ```
 
 ### Contrato de Comunicación (Arquitectura EDA Multi-rate):
-* `bj/{id}/telemetry/sensors` (500 ms, QoS 0): Presión hidráulica (`pressure_psi`, `pressure_mmhg`).
 * `bj/{id}/telemetry/realtime` (500 ms, QoS 0): Sensores de bajo nivel (`lsw`, `encoder`, `adc`, `pcal9555`, `motor`).
-* `bj/{id}/telemetry/motion` (1000 ms, QoS 0): Cinemática del motor (`encoder_count`, `position_mm`, `speed_ums`, `progress_pct`).
-* `bj/{id}/telemetry/session` (2000 ms, QoS 0): Sesión clínica (`infused_ml`, `target_ml`, `rate_ml_h`, `elapsed_s`, `fsm_state`).
+* `bj/{id}/telemetry/session` (1000 ms, QoS 0): Infusión (`infused_ml`, `target_ml`, `rate_ml_h`, `elapsed_s`, `pressure_mmhg`, `position_mm`, `speed_ums`, `progress_pct`, `fsm_state`).
+* `bj/{id}/state` (Por cambio, QoS 1, retain): Estado actual de la FSM.
 * `bj/{id}/event` (Disparo, QoS 1): Transiciones FSM de Core 1 (0 a 20) y alarmas (`occ`, `bub`, `eot`, `drv`).
 * `bj/{id}/cmd` / `bj/{id}/cmd/ack` (Disparo, QoS 1): Comandos con envelope `{"cid": N, "cmd": "..."}` y acuses de recibo.
 * `bj/{id}/status` (LWT retain, QoS 1): Presencia del equipo (`online` / `offline`).
@@ -133,6 +132,8 @@ docker compose logs -f
 4. **Acceder al Dashboard Clínico:**
    * Abre en una pestaña nueva:
      👉 **[http://localhost:1880/dashboard](http://localhost:1880/dashboard)**
+   * El encabezado, visible en todas las pestañas, tiene el **selector de bomba**, el estado de la conexión y el **STOP** de la bomba seleccionada.
+     La selección es compartida por todos los navegadores abiertos; cada comando va a la bomba que mostraba la pantalla al presionar el botón.
    * En la barra de navegación lateral izquierda encontrarás 5 secciones:
      * **Monitor:** Badge de conexión, caudal instantáneo, curva de presión hidráulica a 2 Hz, estadísticas de infusión y pastillas de alarmas.
      * **Control:** Mando de la máquina de estados FSM (`fsm_home`, `fsm_search`, `fsm_dispense`), parada de emergencia y disparo de fallas.
@@ -152,9 +153,8 @@ Abre un terminal y suscríbete a todo el árbol de telemetría:
 mosquitto_sub -h localhost -t "bj/+/telemetry/#" -v
 ```
 **Resultado esperado:**
-* Cada 500 ms verás mensajes en `telemetry/sensors` con `pressure_psi` y `pressure_mmhg`.
-* Cada 1000 ms verás mensajes en `telemetry/motion` con `position_mm`, `speed_ums` y `progress_pct`.
-* Cada 2000 ms verás mensajes en `telemetry/session` con `infused_ml`, `target_ml`, `rate_ml_h` y `fsm_state`.
+* Cada 500 ms verás mensajes en `telemetry/realtime` con sensores y hardware.
+* Cada 1000 ms verás mensajes en `telemetry/session` con volumen, caudal, presión y avance.
 
 ---
 

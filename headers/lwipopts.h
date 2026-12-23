@@ -34,8 +34,9 @@
 #define LWIP_IPV4                   1
 
 #define LWIP_MQTT                   1
-#define MQTT_OUTPUT_RINGBUF_SIZE    1024
+#define MQTT_OUTPUT_RINGBUF_SIZE    2048
 #define MQTT_VAR_HEADER_BUFFER_LEN  256
+#define MQTT_REQ_MAX_IN_FLIGHT      8
 
 // OS specific settings
 #define TCPIP_THREAD_PRIO           3

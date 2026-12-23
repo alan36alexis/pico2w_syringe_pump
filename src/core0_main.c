@@ -707,8 +707,8 @@ void core0_main_setup(void) {
   xTaskCreate(task_blinky, "Blinky", configMINIMAL_STACK_SIZE * 4, NULL, 1,
               NULL);
   xTaskCreate(task_cli, "CLI", configMINIMAL_STACK_SIZE * 6, NULL, 1, NULL);
-  // mqtt_msg_t (324 B) + cmd_buf[128] + sscanf internals + publish_qos1 frame =
-  // ~500 words peak
+  // mqtt_msg_t (448 B) + MqttEnvelope_t (136 B) + frame de publish_critical (~400 B)
+  // + snprintf
   xTaskCreate(mqtt_rx_task, "MQTT_Rx", configMINIMAL_STACK_SIZE * 8, NULL, 2,
               NULL);
 #ifdef ENABLE_SYS_HEALTH_MONITOR

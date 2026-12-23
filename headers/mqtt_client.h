@@ -33,13 +33,19 @@ extern "C" {
 
 #define MQTT_BROKER_PORT  1883
 #define MQTT_MAX_PAYLOAD  384  // max bytes de cualquier payload en la cola MQTT (aloja realtime JSON ~300 B)
+#define MQTT_CRITICAL_MAX_PAYLOAD 128  // estado, eventos y ACK
+#define MQTT_CRITICAL_QUEUE_LEN   16
+#define MQTT_TELEMETRY_QUEUE_LEN  4
 #define MQTT_TASK_DELAY_MS 5000
 
 void mqtt_client_queue_init(void);
 void mqtt_client_task(void *params);
 void mqtt_rx_task(void *params);
+// Telemetría periódica (QoS 0). Sin conexión se descarta; con la cola llena
+// cede el lugar la muestra más vieja.
 bool mqtt_client_publish(const char *topic, const char *payload);
-bool mqtt_client_publish_qos1(const char *topic, const char *payload);
+// Estado, eventos, alarmas y ACK (QoS 1). Cola propia: la telemetría no los desplaza.
+bool mqtt_client_publish_critical(const char *topic, const char *payload, bool retain);
 void     mqtt_client_force_reconnect(void);
 uint32_t mqtt_get_tx_drops(void);
 

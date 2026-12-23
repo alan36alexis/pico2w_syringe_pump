@@ -12,16 +12,16 @@ El contrato define el objetivo común. El simulador cubre más que el firmware; 
 | Elemento del contrato | Firmware hoy |
 |---|---|
 | `telemetry/session` | Se publica, pero con volúmenes, caudal y tiempo en 0: nadie emite los eventos `EV_APP_SESSION_*` |
-| `pressure_psi` / `pressure_mmhg` | Valor provisorio: `psi = V_FRC × 1.5` (sin calibración física) |
+| `pressure_mmhg` | Valor provisorio: `psi = V_FRC × 1.5`, convertido a mmHg (sin calibración física) |
 | Alarmas en `event` | `bub`, `drv` (ante falla de inicio UART del TMC2209), `bat` y `mains`. `occ` y `eot` no se emiten |
 | Alarma `bub` | **Notifica pero no detiene el motor** (la FSM no procesa burbuja) |
 | Eventos `{"type":"info"}` | Solo los de energía (`power_off_*`) |
-| `reason` en `cmd/ack` | No se envía |
 | `vin_sens_v` / `vin_sens_raw` | Medido (promedio de 500 ms). Sin PCAL9555 (placa de desarrollo) queda el valor nominal |
 | `motor.stallguard` | Sin `ENABLE_STALLGUARD_LOG` es un valor fijo (240 en movimiento, 0 detenido) |
 | `sim_fault` | Solo lo atiende el simulador |
 
-> **Nota sobre el tópico legado:** El antiguo tópico monolítico `bj/{device_id}/telemetry` ha sido reemplazado formalmente por la arquitectura multi-rate EDA dividida en sensores, hardware en tiempo real, cinemática y sesión clínica.
+> **Tópicos eliminados:** `bj/{id}/telemetry`, `bj/{id}/telemetry/sensors` y `bj/{id}/telemetry/motion`. Sus datos están en
+> `telemetry/session` (clínicos y cinemática) y `telemetry/realtime` (hardware). No reintroducirlos.
 
 ---
 
@@ -29,10 +29,9 @@ El contrato define el objetivo común. El simulador cubre más que el firmware; 
 
 | Tópico | QoS | Retain | Período / Disparo | Dirección | Propósito |
 |--------|:---:|:------:|:-----------------:|:---------:|-----------|
-| `bj/{device_id}/telemetry/sensors`  | 0 | No | 500 ms (2 Hz) | Pico / Sim → Dashboard | Presión de línea y oclusión clínica |
 | `bj/{device_id}/telemetry/realtime` | 0 | No | 500 ms (2 Hz) | Pico / Sim → Dashboard | Monitoreo bajo nivel de sensores, ADC, PCAL9555 y TMC2209 |
-| `bj/{device_id}/telemetry/motion`   | 0 | No | 1000 ms (1 Hz) | Pico / Sim → Dashboard | Cinemática del carro, pulsos PIO y velocidad lineal |
-| `bj/{device_id}/telemetry/session` | 0 | No | 2000 ms (0.5 Hz) | Pico / Sim → Dashboard | Volumen VTBI, volumen infundido y tiempo de sesión |
+| `bj/{device_id}/telemetry/session` | 0 | No | 1000 ms (1 Hz) | Pico / Sim → Dashboard | Datos clínicos y cinemática: volumen, caudal, presión, avance |
+| `bj/{device_id}/state`             | 1 | **Sí** | Por cambio y al conectar | Pico / Sim → Dashboard | Estado actual de la FSM |
 | `bj/{device_id}/event`             | 1 | No | Por evento | Pico / Sim → Dashboard | Transiciones de la FSM (Core 1) y alarmas IEC 60601-1-8 |
 | `bj/{device_id}/status`            | 1 | **Sí** | Conexión / LWT | Pico / Broker → Dashboard | Presencia del dispositivo (`online` / `offline`) |
 | `bj/{device_id}/cmd`               | 1 | No | Por disparo | Dashboard → Pico / Sim | Comandos de control clínico y configuración con `cid` |
@@ -45,24 +44,7 @@ El contrato define el objetivo común. El simulador cubre más que el firmware; 
 
 ## 2. Esquemas JSON de Telemetría (Multi-rate EDA)
 
-### A. Sensores de Presión: `bj/{device_id}/telemetry/sensors`
-Publicado cada **500 ms** (2 Hz) con QoS 0. Proporciona datos de alta frecuencia para gráficos de presión de línea y detección visual inmediata de aumentos de resistencia.
-
-```json
-{
-  "pressure_psi": 0.235,
-  "pressure_mmhg": 12.2
-}
-```
-
-| Campo | Tipo | Unidad | Descripción |
-|-------|------|--------|-------------|
-| `pressure_psi` | float | psi | Presión hidráulica en línea (3 decimales) |
-| `pressure_mmhg` | float | mmHg | Presión hidráulica en línea (1 decimal) |
-
----
-
-### B. Telemetría de Hardware en Tiempo Real: `bj/{device_id}/telemetry/realtime`
+### A. Telemetría de Hardware en Tiempo Real: `bj/{device_id}/telemetry/realtime`
 Publicado cada **500 ms** (2 Hz) con QoS 0. Expone el estado eléctrico y físico directo de los sensores, finales de carrera, canales del convertidor ADC, entradas del expansor I2C PCAL9555 y pines de potencia del driver TMC2209.
 
 ```json
@@ -143,49 +125,49 @@ El circuito cuenta con un divisor resistivo de precisión:
 
 ---
 
-### C. Cinemática y Motor: `bj/{device_id}/telemetry/motion`
-Publicado cada **1000 ms** (1 Hz) con QoS 0. Informa la cinemática de infusión para monitoreo de estabilidad mecánica.
-
-```json
-{
-  "encoder_count": 15200,
-  "position_mm": 15.20,
-  "speed_ums": 450.0,
-  "progress_pct": 50.0
-}
-```
-
-| Campo | Tipo | Unidad | Descripción |
-|-------|------|--------|-------------|
-| `encoder_count` | int | pulsos | Conteo acumulado de cuadratura por hardware (PIO) |
-| `position_mm` | float | mm | Desplazamiento lineal del émbolo (2 decimales) |
-| `speed_ums` | float | µm/s | Velocidad lineal instantánea medida |
-| `progress_pct` | float | % | Porcentaje completado respecto al objetivo de sesión (0.0 a 100.0) |
-
----
-
-### D. Sesión Clínica e Infusión: `bj/{device_id}/telemetry/session`
-Publicado cada **2000 ms** (0.5 Hz) con QoS 0. Estado consolidado de la terapia para registro histórico hospitalario.
+### B. Sesión de Infusión: `bj/{device_id}/telemetry/session`
+Publicado cada **1000 ms** (1 Hz) con QoS 0. Reúne todo lo que necesita una pantalla clínica.
 
 ```json
 {
   "session_id": 1,
+  "fsm_state": 6,
   "infused_ml": 5.25,
   "target_ml": 10.00,
   "rate_ml_h": 50.0,
   "elapsed_s": 378,
-  "fsm_state": 6
+  "pressure_mmhg": 12.2,
+  "position_mm": 15.20,
+  "speed_ums": 48.7,
+  "progress_pct": 52.5
 }
 ```
 
 | Campo | Tipo | Unidad | Descripción |
 |-------|------|--------|-------------|
 | `session_id` | int | — | Identificador secuencial de la sesión de infusión |
+| `fsm_state` | int | — | Estado actual de la FSM de Core 1 (0 a 20) |
 | `infused_ml` | float | mL | Volumen real infundido al paciente |
 | `target_ml` | float | mL | Volumen total a infundir programado (VTBI) |
 | `rate_ml_h` | float | mL/h | Caudal configurado |
 | `elapsed_s` | int | s | Tiempo transcurrido acumulado de infusión activa |
-| `fsm_state` | int | — | Estado actual de la FSM de Core 1 (0 a 20) |
+| `pressure_mmhg` | float | mmHg | Presión hidráulica en línea |
+| `position_mm` | float | mm | Desplazamiento lineal del émbolo |
+| `speed_ums` | float | µm/s | Velocidad lineal medida |
+| `progress_pct` | float | % | Avance respecto al objetivo (0.0 a 100.0) |
+
+---
+
+## 2.1 Estado actual: `bj/{device_id}/state`
+
+QoS 1 y **retain = true**. Se publica en cada transición y al (re)conectar, así quien se suscribe conoce el
+estado sin esperar la próxima transición. Es la fuente del estado actual; `event` es el historial.
+
+```json
+{"fsm_state":6}
+```
+
+Al ser retenido sobrevive a la desconexión: solo es válido si `status` está `online` y llega telemetría.
 
 ---
 
@@ -265,11 +247,11 @@ Enviado por el dashboard con **QoS 1**. Cada comando incluye un Correlation ID (
 ```json
 {"cid":17,"cmd":"fsm_dispense,30000.0,500.0"}
 ```
-*(Para compatibilidad con terminales manuales, se admiten también comandos en texto plano como `stop_imm`; en ese caso no hay ACK).*
-
-> ⚠️ **Formato estricto:** el firmware parsea el envoltorio con `sscanf`, sin espacios después de `:` en `"cmd"`
-> ni después de `,`, y con `cid` antes que `cmd`. Con `{"cid": 17, "cmd": "stop"}` el comando **no se ejecuta**
-> (ni siquiera `stop`) y no se envía ACK. Publicar siempre JSON compacto.
+* `cid`: entero de 0 a 2147483647. Opcional; sin él la respuesta llega con `"cid":null`.
+* Se aceptan espacios, cualquier orden de claves y claves adicionales con valores simples. No se aceptan objetos anidados ni escapes `\u`.
+* El comando admite hasta 127 caracteres.
+* **Texto plano:** solo `stop` y `stop_imm`, para que una parada nunca se pierda por el formato. Cualquier otro texto se rechaza con `bad_format`.
+* Parser: `src/mqtt_envelope.c`, con test en `tools/mqtt_test`. El simulador aplica las mismas reglas.
 
 ### B. Acuse de Recibo (ACK): `bj/{device_id}/cmd/ack`
 ```json
@@ -277,8 +259,11 @@ Enviado por el dashboard con **QoS 1**. Cada comando incluye un Correlation ID (
 ```
 o en caso de rechazo:
 ```json
-{"cid":17,"result":"rejected"}
+{"cid":17,"result":"rejected","reason":"invalid_state"}
 ```
+* `reason` acompaña siempre a un rechazo: `invalid_state`, `bad_format`, `unknown_cmd`, `queue_full` o `err`.
+* Todo mensaje recibido en `cmd` tiene respuesta. Si no se pudo leer el `cid`, llega `"cid":null`.
+* `accepted` significa que el comando se encoló hacia Core 1; el efecto se confirma con `state`.
 
 ### C. Catálogo de Comandos Admitidos:
 
@@ -313,13 +298,15 @@ Configurado con **Retain = true** y **QoS 1**.
 
 * **Online** (emitido al conectar exitosamente):
 ```json
-{"state": "online", "id": "bj-XXXXXXXX", "fw": "v1.0.0"}
+{"state": "online", "id": "bj-XXXXXXXX", "type": "hardware", "fw": "v1.0.0"}
 ```
 
 * **Offline** (emitido automáticamente por el broker mediante Last Will and Testament al vencer el keepalive de 60 s):
 ```json
-{"state": "offline"}
+{"state": "offline", "id": "bj-XXXXXXXX", "type": "hardware"}
 ```
+
+* `type`: `hardware` (equipo físico) o `simulator`. El dashboard solo permite inyectar fallas a un `simulator`.
 
 ---
 
@@ -345,12 +332,14 @@ Publicado con **QoS 0** durante pruebas unitarias, de integración o validación
 Para garantizar una experiencia de monitoreo verdaderamente en tiempo real en el dashboard sin retardos percibidos al manipular señales analógicas (por ejemplo, potenciómetros en GP26/GP27) o entradas digitales, el sistema implementa las siguientes directivas obligatorias:
 
 ### A. Dimensión de Búferes de Transporte (lwIP)
-* **`MQTT_OUTPUT_RINGBUF_SIZE`:** Configurado estrictamente en **$\ge 1024$ bytes** en `lwipopts.h` (el valor por defecto de lwIP es 256 B). Esto evita el descarte silencioso (`ERR_MEM`) del paquete JSON consolidado de `realtime` (~310 B + encabezados).
+* **`MQTT_OUTPUT_RINGBUF_SIZE`:** Configurado en **2048 bytes** en `lwipopts.h`, con `MQTT_REQ_MAX_IN_FLIGHT` = 8 (el valor por defecto de lwIP es 256 B). Esto evita el descarte silencioso (`ERR_MEM`) del paquete JSON consolidado de `realtime` (~310 B + encabezados).
 * **`MQTT_MAX_PAYLOAD`:** Fijado en **384 bytes** en la cola de salida del microcontrolador.
 
 ### B. Prevención de Bufferbloat (Anti-Stale Queuing)
-* En telemetría periódica QoS 0 (`realtime`, `sensors`, `motion`), **el dato nuevo siempre prevalece sobre el dato viejo**.
-* Si la cola de transmisión (`mqtt_tx_queue`) se encuentra llena (por ejemplo, ante congestión de radio Wi-Fi o contención de red), la rutina de encolado descarta automáticamente el paquete más antiguo almacenado e inserta la muestra actual fresca (*drop-oldest*).
+* En telemetría periódica QoS 0 (`realtime`, `session`), **el dato nuevo siempre prevalece sobre el dato viejo**.
+* **Dos colas de salida:** lo crítico (`state`, `event`, `cmd/ack`; 16 mensajes) y la telemetría (4 mensajes). Lo crítico sale primero y se reintenta hasta que lwIP lo acepta; la telemetría nunca lo desplaza.
+* Sin conexión la telemetría se descarta. Lo crítico se conserva hasta reconectar; si se llena, se pierde lo más viejo.
+* Si la cola de telemetría se encuentra llena (por ejemplo, ante congestión de radio Wi-Fi o contención de red), la rutina de encolado descarta automáticamente el paquete más antiguo almacenado e inserta la muestra actual fresca (*drop-oldest*).
 * Esto garantiza que la latencia punta a punta (medición física $\rightarrow$ broker MQTT $\rightarrow$ widget en Node-RED) nunca supere el período de refresco configurado (500 ms), eliminando el fenómeno de acumulación o "desembalse diferido" de muestras viejas.
 
 ### C. Desacoplamiento Temporal en Core 1 (Control de Movimiento y ADC)

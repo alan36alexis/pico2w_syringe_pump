@@ -38,7 +38,7 @@ El kernel de FreeRTOS en el Core 0 administra las tareas de red, telemetría, co
 | `Init` | `task_init` | 2 | 1024 w (4096 B) | [`src/core0_main.c`](src/core0_main.c) | Transitoria (autoeliminación) | Carga config de Flash, sincroniza umbrales ADC/anti-bolus/calibración con Core 1, inicializa I2C/PCAL9555 y Wi-Fi CYW43, lanza `MQTT_Task` y `WiFi_Keepalive`, y se destruye (`vTaskDelete`). |
 | `MQTT_Rx` | `mqtt_rx_task` | 2 | 1024 w (4096 B)<br>*(MINIMAL × 8)* | Def: [`src/mqtt_client.c`](src/mqtt_client.c)<br>Crea: [`src/core0_main.c`](src/core0_main.c) | Activa | Procesa cola de mensajes MQTT entrantes, desempaqueta envelope JSON (`{"cid":N,"cmd":"..."}`), ejecuta el comando mediante el despachador unificado y emite ACK QoS 1. |
 | `MQTT_Task` | `mqtt_client_task` | 2 | 512 w (2048 B)<br>*(MINIMAL × 4)* | Def: [`src/mqtt_client.c`](src/mqtt_client.c)<br>Crea: [`src/core0_main.c`](src/core0_main.c) | Activa (lanzada por `Init`) | Inicializa el cliente lwIP MQTT, configura tópicos del dispositivo, gestiona la conexión con el broker y publica presencia online/LWT. |
-| `MqttCons` | `task_mqtt_consumer` | 2 (`MQTT_CONS_PRIORITY`) | 768 w (3072 B)<br>*(MINIMAL × 6)* | [`src/mqtt_consumer.c`](src/mqtt_consumer.c) | Activa | Consumidor EDA: mantiene el snapshot del sistema y publica telemetría periódica multi-rate (`sensors` y `realtime` 500 ms, `motion` 1 s, `session` 2 s) y eventos de FSM o alarma. |
+| `MqttCons` | `task_mqtt_consumer` | 2 (`MQTT_CONS_PRIORITY`) | 768 w (3072 B)<br>*(MINIMAL × 6)* | [`src/mqtt_consumer.c`](src/mqtt_consumer.c) | Activa | Consumidor EDA: mantiene el snapshot del sistema y publica telemetría periódica multi-rate (`realtime` 500 ms, `session` 1 s), el estado retenido y los eventos de FSM o alarma. |
 | `HmiCons` | `task_hmi_consumer` | 2 (`HMI_CONS_PRIORITY`) | 512 w (2048 B)<br>*(MINIMAL × 4)* | [`src/hmi_consumer.c`](src/hmi_consumer.c) | Activa | Consumidor EDA: actualiza el snapshot del estado clínico de UI (`ui_state`) y despacha eventos a widgets LVGL. |
 | `TFT` | `task_tft` | 2 (`tskIDLE_PRIORITY + 2`) | 2048 w (8192 B) | [`src/core0_main.c`](src/core0_main.c) | Condicional (`ENABLE_TFT`) | Ciclo principal de visualización TFT y motor LVGL: inicializa display ST7796, ejecuta `modulo_tft_run_once()` cada 5 ms y actualiza widgets interactivos. |
 | `CLI` | `task_cli` | 1 | 768 w (3072 B)<br>*(MINIMAL × 6)* | [`src/core0_main.c`](src/core0_main.c) | Activa | Línea de comandos por consola serie (UART/USB CDC): lectura no bloqueante de caracteres, soporte de retroceso/eco y envío a `cmd_dispatch_string()`. |
@@ -200,17 +200,17 @@ Ver [`ai_comm/MQTT_CONTRACT.md`](ai_comm/MQTT_CONTRACT.md) para el contrato comp
 | Tópico | QoS | Retain | Descripción |
 |--------|-----|--------|-------------|
 | `bj/{id}/status` | 1 | Sí | Online/Offline. LWT configurado: el broker publica `offline` si se pierde el keepalive (60 s). |
-| `bj/{id}/cmd` | 1 | No | Comandos con envelope `{"cid":N,"cmd":"..."}` (o string crudo, sin ACK) |
-| `bj/{id}/cmd/ack` | 1 | No | `{"cid":N,"result":"accepted"\|"rejected"}` |
-| `bj/{id}/telemetry/sensors` | 0 | No | Presión (psi/mmHg, valor provisorio) cada 500 ms |
+| `bj/{id}/cmd` | 1 | No | Comandos con envelope `{"cid":N,"cmd":"..."}` (texto plano solo para `stop` / `stop_imm`) |
+| `bj/{id}/cmd/ack` | 1 | No | `{"cid":N,"result":"accepted"\|"rejected"}`, con `reason` si se rechaza |
 | `bj/{id}/telemetry/realtime` | 0 | No | LSW, encoder, ADC, PCAL9555 y motor cada 500 ms |
-| `bj/{id}/telemetry/motion` | 0 | No | Encoder, posición, velocidad, progreso cada 1 s |
-| `bj/{id}/telemetry/session` | 0 | No | Sesión de infusión cada 2 s (**volúmenes y caudal aún en 0**) |
+| `bj/{id}/telemetry/session` | 0 | No | Volumen, caudal, presión, posición y avance cada 1 s (**volúmenes y caudal aún en 0**) |
+| `bj/{id}/state` | 1 | Sí | Estado actual de la FSM, por cambio y al conectar |
 | `bj/{id}/event` | 1 | No | Transiciones FSM y alarmas (hoy solo `bub` y `drv`) |
 
 **Suscripción recomendada en Node-RED:**
 ```
 bj/+/status       QoS 1, retain=true
+bj/+/state        QoS 1, retain=true
 bj/+/telemetry/#  QoS 0
 bj/+/event        QoS 1
 bj/+/cmd/ack      QoS 1
@@ -218,15 +218,15 @@ bj/+/cmd/ack      QoS 1
 
 #### Comandos vía `bj/{id}/cmd`
 
-El payload debe ser un JSON **compacto (sin espacios)**, con `cid` primero; con espacios el comando se descarta sin ACK:
+El payload es un JSON con `cid` y `cmd`. Todo comando recibe respuesta en `cmd/ack`:
 ```json
 {"cid":17,"cmd":"fsm_dispense,10000.0,450.0"}
 ```
 Los strings de comando son los mismos que los de la CLI (ver tabla de comandos más arriba).
 
-#### Tópicos legacy (eliminados en PR2)
+#### Tópicos eliminados
 
-Los tópicos `syringe_pump/*` y el monolítico `bj/{id}/telemetry` ya no se publican. No usar en integraciones nuevas.
+`syringe_pump/*`, `bj/{id}/telemetry`, `bj/{id}/telemetry/sensors` y `bj/{id}/telemetry/motion` ya no se publican.
 
 ### TODO
 

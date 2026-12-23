@@ -82,6 +82,7 @@ add_executable(pico2w_syringe_pump
     src/test_modes.c
     src/mqtt_client.c
     src/mqtt_topics.c
+    src/mqtt_envelope.c
     src/syringe_pump_api.c
     src/config_manager.c
     src/cmd_gate.c

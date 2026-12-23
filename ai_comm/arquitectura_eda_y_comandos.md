@@ -110,9 +110,9 @@ Corre en Core 0 con la prioridad más alta (Prioridad 4):
    - Rol: Mantiene un snapshot del estado (`MqttSnapshot_t`).
    - Publicación multi-rate:
      - Inmediata con QoS 1 para transiciones FSM (`bj/{id}/event`).
-     - Cada 500 ms: `bj/{id}/telemetry/sensors` (presión) y `bj/{id}/telemetry/realtime` (hardware).
-     - Cada 1000 ms: `bj/{id}/telemetry/motion` (encoder, posición mm, velocidad).
-     - Cada 2000 ms: `bj/{id}/telemetry/session` (volúmenes, tasa).
+     - Retenida, por transición y al conectar: `bj/{id}/state`.
+     - Cada 500 ms: `bj/{id}/telemetry/realtime` (hardware).
+     - Cada 1000 ms: `bj/{id}/telemetry/session` (volumen, caudal, presión, avance).
 3. **`HMI Consumer` (`src/hmi_consumer.c` — Tarea `HmiCons`):**
    - Cola: `g_hmi_q` (capacidad 16, activa con `ENABLE_TFT`).
    - Rol: Filtra mediante `is_hmi_relevant()` eventos ruidosos y actualiza `ui_state.c` y los widgets gráficos LVGL de la pantalla táctil de 4".

@@ -11,7 +11,6 @@
 
 // Snapshot of the latest known device state, updated on each event.
 typedef struct {
-    float    pressure_psi;
     float    pressure_mmhg;
     int32_t  encoder_count;
     float    position_mm;
@@ -79,7 +78,6 @@ static void apply_event(const SystemEvent_t *ev) {
         {
             float p_psi = (ev->payload.core1_hw.frc_sens_v > 0.05f) ?
                           ev->payload.core1_hw.frc_sens_v * 1.5f : 0.0f;
-            s_snap.pressure_psi  = p_psi;
             s_snap.pressure_mmhg = p_psi * 51.7149f;
         }
         break;
@@ -95,7 +93,6 @@ static void apply_event(const SystemEvent_t *ev) {
         break;
     case EV_ACT_PRESSURE:
     case EV_ACT_PRESSURE_OCC:
-        s_snap.pressure_psi  = ev->payload.force.psi;
         s_snap.pressure_mmhg = ev->payload.force.mmhg;
         break;
     case EV_MOT_ENCODER:
@@ -137,14 +134,6 @@ static void apply_event(const SystemEvent_t *ev) {
     }
 }
 
-static void publish_sensors(void) {
-    char buf[96];
-    snprintf(buf, sizeof(buf),
-             "{\"pressure_psi\":%.3f,\"pressure_mmhg\":%.1f}",
-             s_snap.pressure_psi, s_snap.pressure_mmhg);
-    mqtt_client_publish(topic_telemetry_sensors(), buf);
-}
-
 static void publish_realtime(void) {
     char buf[MQTT_MAX_PAYLOAD];
     const char *dir_str = "IDLE";
@@ -175,26 +164,27 @@ static void publish_realtime(void) {
     mqtt_client_publish(topic_telemetry_realtime(), buf);
 }
 
-static void publish_motion(void) {
-    char buf[128];
-    snprintf(buf, sizeof(buf),
-             "{\"encoder_count\":%ld,\"position_mm\":%.2f,"
-             "\"speed_ums\":%.1f,\"progress_pct\":%.1f}",
-             (long)s_snap.encoder_count, s_snap.position_mm,
-             s_snap.encoder_speed_ums, s_snap.progress_pct);
-    mqtt_client_publish(topic_telemetry_motion(), buf);
-}
-
 static void publish_session(void) {
-    char buf[160];
+    char buf[MQTT_MAX_PAYLOAD];
     snprintf(buf, sizeof(buf),
-             "{\"session_id\":%u,\"infused_ml\":%.2f,\"target_ml\":%.2f,"
-             "\"rate_ml_h\":%.1f,\"elapsed_s\":%u,\"fsm_state\":%u}",
-             (unsigned)s_snap.session_id,
+             "{\"session_id\":%u,\"fsm_state\":%u,"
+             "\"infused_ml\":%.2f,\"target_ml\":%.2f,"
+             "\"rate_ml_h\":%.1f,\"elapsed_s\":%u,"
+             "\"pressure_mmhg\":%.1f,\"position_mm\":%.2f,"
+             "\"speed_ums\":%.1f,\"progress_pct\":%.1f}",
+             (unsigned)s_snap.session_id, (unsigned)s_snap.fsm_state,
              s_snap.infused_volume_ml, s_snap.target_volume_ml,
              s_snap.rate_ml_h, (unsigned)s_snap.elapsed_s,
-             (unsigned)s_snap.fsm_state);
+             s_snap.pressure_mmhg, s_snap.position_mm,
+             s_snap.encoder_speed_ums, s_snap.progress_pct);
     mqtt_client_publish(topic_telemetry_session(), buf);
+}
+
+// Estado actual, retenido: quien se suscribe lo recibe sin esperar una transición.
+static void publish_state(void) {
+    char buf[32];
+    snprintf(buf, sizeof(buf), "{\"fsm_state\":%u}", (unsigned)s_snap.fsm_state);
+    mqtt_client_publish_critical(topic_state(), buf, true);
 }
 
 static void publish_fsm_on_event(const SystemEvent_t *ev) {
@@ -203,7 +193,7 @@ static void publish_fsm_on_event(const SystemEvent_t *ev) {
              "{\"type\":\"state\",\"from\":%u,\"to\":%u}",
              (unsigned)ev->payload.fsm.state_from,
              (unsigned)ev->payload.fsm.state_to);
-    mqtt_client_publish_qos1(topic_event(), buf);
+    mqtt_client_publish_critical(topic_event(), buf, false);
 }
 
 static void publish_alarm_on_event(const SystemEvent_t *ev) {
@@ -221,7 +211,7 @@ static void publish_alarm_on_event(const SystemEvent_t *ev) {
     snprintf(buf, sizeof(buf),
              "{\"type\":\"alarm\",\"code\":\"%s\",\"level\":%u}",
              code, (unsigned)ev->payload.alarm.severity);
-    mqtt_client_publish_qos1(topic_event(), buf);
+    mqtt_client_publish_critical(topic_event(), buf, false);
 }
 
 static void publish_power_info_on_event(const SystemEvent_t *ev) {
@@ -230,12 +220,15 @@ static void publish_power_info_on_event(const SystemEvent_t *ev) {
         msg = (ev->payload.param == POWER_OFF_BATTERY) ? "power_off_battery" : "power_off_user";
     char buf[64];
     snprintf(buf, sizeof(buf), "{\"type\":\"info\",\"msg\":\"%s\"}", msg);
-    mqtt_client_publish_qos1(topic_event(), buf);
+    mqtt_client_publish_critical(topic_event(), buf, false);
 }
 
 static void publish_on_event(const SystemEvent_t *ev) {
-    if (ev->id == EV_APP_FSM_STATE)
+    if (ev->id == EV_APP_FSM_STATE) {
         publish_fsm_on_event(ev);
+        publish_state();
+    } else if (ev->id == EV_NET_MQTT_CONN)
+        publish_state(); // Pudo cambiar mientras no había conexión
     else if (EV_IS_ALARM(ev->id))
         publish_alarm_on_event(ev);
     else if (ev->id == EV_PWR_SHUTDOWN || ev->id == EV_PWR_OFF_BLOCKED)
@@ -246,10 +239,9 @@ static void task_mqtt_consumer(void *arg) {
     (void)arg;
     SystemEvent_t ev;
 
-    TickType_t t_sensors  = 0;
     TickType_t t_realtime = 0;
-    TickType_t t_motion   = 0;
-    TickType_t t_session  = 0;
+    // Desfasada de realtime para no concentrar las publicaciones en un instante
+    TickType_t t_session  = pdMS_TO_TICKS(250);
 
     for (;;) {
         // Short timeout drives rate-based cadence without burning CPU
@@ -265,19 +257,11 @@ static void task_mqtt_consumer(void *arg) {
         }
 
         TickType_t now = xTaskGetTickCount();
-        if ((now - t_sensors) >= pdMS_TO_TICKS(500)) {
-            publish_sensors();
-            t_sensors = now;
-        }
         if ((now - t_realtime) >= pdMS_TO_TICKS(500)) {
             publish_realtime();
             t_realtime = now;
         }
-        if ((now - t_motion) >= pdMS_TO_TICKS(1000)) {
-            publish_motion();
-            t_motion = now;
-        }
-        if ((now - t_session) >= pdMS_TO_TICKS(2000)) {
+        if ((now - t_session) >= pdMS_TO_TICKS(1000)) {
             publish_session();
             t_session = now;
         }

@@ -53,7 +53,8 @@ src/                    ← .c del firmware
   serial_consumer.c     ← consumer: eventos → printf (tabla de lookup de strings)
   mqtt_consumer.c       ← consumer: eventos → publicaciones MQTT multi-rate
   hmi_consumer.c        ← consumer: eventos → ui_state / LVGL (no-op sin ENABLE_TFT)
-  mqtt_client.c         ← cliente MQTT lwIP, colas TX/RX, LWT, envelope cmd/ack
+  mqtt_client.c         ← cliente MQTT lwIP, colas TX (crítica y telemetría) y RX, LWT, cmd/ack
+  mqtt_envelope.c       ← parser de comandos MQTT (lógica pura, test en tools/mqtt_test)
   mqtt_topics.c         ← accessors de tópicos bj/{id}/... (sin literales en el código)
   config_manager.c      ← persistencia SystemConfig_t en flash (magic + checksum)
   syringe_pump_api.c    ← modelo clínico: PumpContext_t, conversión mL/h ↔ um/s
@@ -255,19 +256,19 @@ strings de tópicos**.
 
 ```
 bj/{id}/status      QoS 1  retain 1   online/offline + LWT
-bj/{id}/cmd         QoS 1             envelope {"cid":N,"cmd":"..."} (fallback string crudo)
-bj/{id}/cmd/ack     QoS 1             {"cid":N,"result":"accepted"|"rejected"}
+bj/{id}/cmd         QoS 1             envelope {"cid":N,"cmd":"..."} (texto plano solo para stop)
+bj/{id}/cmd/ack     QoS 1             {"cid":N,"result":"accepted"|"rejected","reason":"..."}
+bj/{id}/state       QoS 1  retain 1   {"fsm_state":N} — por transición y al conectar
 bj/{id}/event       QoS 1             transiciones FSM {"type":"state","from":N,"to":N}
                                       alarmas ("bub", "drv", "bat", "mains")
                                       e info de apagado (power_off_*)
-bj/{id}/telemetry/sensors   QoS 0     presión (500 ms)     ┐
-bj/{id}/telemetry/realtime  QoS 0     hardware (500 ms)    │
-bj/{id}/telemetry/motion    QoS 0     encoder/avance (1 s) ├ publicados por mqtt_consumer
-bj/{id}/telemetry/session   QoS 0     infusión (2 s)       ┘
+bj/{id}/telemetry/realtime  QoS 0     hardware (500 ms)                       ┐ publicados por
+bj/{id}/telemetry/session   QoS 0     clínico: volumen, caudal, presión (1 s) ┘ mqtt_consumer
 ```
 
 Payloads de comandos = los mismos strings de la CLI (ver tabla del README).
-`MQTT_MAX_PAYLOAD = 384`. El envelope se parsea con `sscanf`: exige JSON compacto, sin espacios. Publicaciones QoS 1 vía `mqtt_client_publish_qos1()`.
+`MQTT_MAX_PAYLOAD = 384`. Telemetría vía `mqtt_client_publish()`; estado, eventos y ACK vía
+`mqtt_client_publish_critical()`, con cola propia que la telemetría no desplaza.
 
 ---
 
@@ -339,6 +340,8 @@ cd tools/power_test
 gcc -Wall -Wextra -I../../headers -o test_power test_power_logic.c ../../src/power_logic.c -lm && ./test_power
 ```
 
+**Parser de comandos MQTT** (`tools/mqtt_test/`): correrlo tras tocar `mqtt_envelope.c`; el comando está en el encabezado del archivo.
+
 **Entorno de integración sin hardware:** `cd docker && docker compose up` levanta
 Mosquitto + Node-RED + simulador Python (`bj-deadbeef`). Ver sección Docker del
 `MQTT_CONTRACT.md` y `docker/flows_bomba.json`.
@@ -356,9 +359,8 @@ pasando + auditoría de cobertura sin celdas sin clasificar.
 - **Defectos conocidos (verificados en código, sin corregir):**
   1. La pausa desde la TFT envía `pause`, que el dispatcher no reconoce: el motor sigue.
   2. La burbuja emite `EV_ALARM_BUBBLE` pero la FSM no la procesa: el motor no se detiene.
-  3. El envelope MQTT con espacios no se parsea: el comando (incluso `stop`) se pierde sin ACK.
-  4. Sesión clínica y alarmas de oclusión/EOT no llegan al broker.
-  5. `ui_state.c` llama a `cmd_gate_update_fsm_state()` (viola la regla invariante 4).
+  3. Sesión clínica y alarmas de oclusión/EOT no llegan al broker.
+  4. `ui_state.c` llama a `cmd_gate_update_fsm_state()` (viola la regla invariante 4).
 - **Sin validar en hardware:** la gestión de energía (`TODO_notes.txt`, sección 7).
 
 ---
