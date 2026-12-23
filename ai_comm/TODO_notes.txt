@@ -5,6 +5,9 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-23)
 ---------------------------------------------------------------
 0. DEFECTOS CONOCIDOS (verificados en código el 2026-12-23)
 ---------------------------------------------------------------
+[ ] CRÍTICO: el firmware pone 'OFF_CNTL' en LOW al iniciar el PCAL9555
+    ('PCAL9555_OUTPUTS_DEFAULT' = 0x0000) y nada lo pasa después a HIGH: la
+    alimentación principal se corta. Ver secuencia de encendido en sección 7.
 [ ] La pausa desde la TFT no funciona: 'ui_actions.c' envía "pause", que
     'cmd_dispatcher' no reconoce; el motor sigue dispensando.
 [ ] La burbuja no detiene el motor (ver sección 3).
@@ -14,7 +17,7 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-23)
     'EV_ALARM_OCCLUSION' / 'EV_ALARM_EOT', ni eventos 'EV_PWR_*'.
 [ ] 'ui_state.c' llama a 'cmd_gate_update_fsm_state()' (solo debe el broker).
 [ ] P0_2 es el pulsador de encendido (activo bajo): el mock y el simulador
-    arrancan con 'sw_detect_h = 0' (pulsado); el reposo debe ser 1. Revisar
+    arrancan con 'sw_detect_n = 0' (pulsado); el reposo debe ser 1. Revisar
     además 'EV_ACT_SYRINGE_DET' (sin emisor: no hay detección de jeringa).
 [ ] Credenciales Wi-Fi de fábrica versionadas en 'headers/mqtt_client.h'.
 [ ] El checksum de 'SystemConfig_t' es una suma de bytes, no CRC32.
@@ -53,6 +56,13 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-23)
       continuamente 'Pump_UpdateInfusedVolume()' y 'Pump_Tick()'.
     - Persistir parámetros de jeringa seleccionada en Flash ('SystemConfig_t')
       para evitar la pérdida de calibración de émbolo tras un reinicio.
+
+[ ] Estado 'ST_PAUSED' en la FSM de Core 1
+    - Pausa clínica: detiene el motor y conserva la sesión, el volumen infundido
+      y el remanente para reanudar. Hoy no existe: la única pausa de la FSM es
+      'ST_OCCLUSION_PAUSED', y STOP lleva a 'ST_UNHOMED'.
+    - Agregarlo por tabla, con auditoría de cobertura y golden test actualizados.
+    - Resuelve la pausa desde la TFT (sección 0) y 'pump_pause' / 'pump_resume'.
 
 [ ] KVO configurable y previo a infusión
     - Hoy: 'Pump_Mode_KVO()' solo se activa automáticamente al terminar
@@ -179,22 +189,27 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-23)
         autonomía restante según la energía residual y el consumo actual
         (potencia estática de lógica/TFT + potencia dinámica según caudal mL/h).
       * Disparo de alarmas preventivas IEC 60601-1-8:
-        'EV_ALARM_BATTERY_LOW' (< 20% o < 12.5 V) y alarma crítica (< 5% o < 11.8 V).
+        'EV_ALARM_BATTERY_LOW' (< 20% o < 12.5 V) y aviso de batería
+        crítica al 10% (ver sección 7).
     - Latch de Alimentación y Control de Apagado (Power Latch & Soft Power-Off):
-      * Al arranque (task_init / task_power): latchear inmediatamente 'OFF_CNTL'
+      * Al arranque (task_init / task_power), tras validar pulsador y VIN_SENS
+        según la secuencia de la sección 7: latchear 'OFF_CNTL'
         (PCAL9555 canal 8 / Pin P1_0, gate de NMOS) en HIGH para autosostener la
         alimentación general de la placa una vez que el usuario suelte el pulsador físico.
       * Monitoreo del pulsador de encendido/apagado ('SW_DETECT') vía PCAL9555:
         contabilizar tiempo de pulsación continua mediante temporizador de software.
-      * Detección de pulsación prolongada de 5 segundos para solicitud de apagado.
+      * Detección de pulsación prolongada para solicitud de apagado: tiempo por
+        '#define', 5 segundos por defecto (ver sección 7).
       * Interbloqueo de Seguridad Clínica (Invariante IEC 60601-2-24):
         - Si la bomba MANTIENE una infusión activa (FSM en ST_DISPENSING,
-          ST_OCCLUSION_*, ST_PAUSED con sesión abierta):
-          -> BLOQUEAR estrictamente el apagado.
+          ST_OCCLUSION_*, ST_PAUSED con sesión abierta; ST_PAUSED está pendiente
+          de implementar, ver sección 1):
+          -> BLOQUEAR estrictamente el apagado por pulsador (la batería mínima sí
+             fuerza el apagado, ver sección 7).
           -> Mantener OFF_CNTL en HIGH.
           -> Emitir advertencia sonora/visual (buzzer o LED_ALARM) para alertar
              al operador de que no puede apagarse con tratamiento en curso.
-        - Si la bomba NO tiene infusión activa (ST_STOPPED, ST_READY_AT_HOME):
+        - Si la bomba NO tiene infusión activa (resto de los estados) y el motor está detenido:
           -> Iniciar secuencia de apagado seguro: guardar sesión/configuración en
              Flash, notificar a Core 1 para desactivar bobinas del TMC2209,
              emitir evento de apagado y finalmente conmutar 'OFF_CNTL' a LOW (0)
@@ -346,4 +361,107 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-23)
       y aislamiento multicore mediante 'multicore_lockout_*'.
 [x] Dead-time configurable entre freno y release de LSW:
     - 'LSW_REVERSAL_DEAD_TIME_MS' (200 ms) para proteger la mecánica del motor.
+
+---------------------------------------------------------------
+7. ADICIONALES - Módulo de Gestión de Energía
+---------------------------------------------------------------
+Amplía la tarea 'task_power' de la sección 4. Los niveles de tensión de
+VIN_SENS están en 'pinout.txt' ("Input voltage sensing").
+
+[ ] Encendido y autosostén de la alimentación (/SW_DETECT + OFF_CNTL)
+    - Por hardware: al presionar el pulsador, un circuito monoestable energiza
+      el sistema durante un tiempo 'Ton' y el micro arranca.
+    - Por firmware, durante la inicialización y antes de que venza 'Ton':
+      1. Mantener OFF_CNTL = 0 (valor de inicialización).
+      2. Leer /SW_DETECT con antirrebote y confirmar que está presionado (L).
+      3. Leer VIN_SENS y verificar que supere la carga mínima (VBUS > 12 V; 1,09 V en el ADC).
+      4. Si ambas condiciones se cumplen, poner OFF_CNTL = 1: el MOSFET queda
+         enclavado y mantiene la alimentación.
+      5. Si alguna falla, dejar OFF_CNTL = 0: el equipo se apaga al vencer 'Ton'.
+
+[ ] Monitoreo de la tensión de alimentación (VIN_SENS)
+    - VIN_SENS es la tensión de VBUS, que alimenta todo el sistema, escalada
+      por un divisor 100k/10k (VADC = VBUS / 11). Con AC activa vale ~2,18 V (24 V);
+      sin AC sigue la descarga de la batería, de 1,45 V (16 V, carga máxima) a
+      1,09 V (12 V, corte).
+    - Con AC activa no se puede ver la curva de carga: la lectura queda en ~2,18 V.
+    - Medirla periódicamente y publicarla por el broker de eventos para los tres
+      consumers: serial (log), MQTT (telemetría) y HMI (pantalla).
+
+[ ] Apagado manual por pulsación prolongada (/SW_DETECT)
+    - Mantener presionado el pulsador ON/OFF (/SW_DETECT = L) durante un tiempo
+      definido por '#define' en 'system_config.h'; por defecto, 5 segundos.
+      Nombre propuesto: 'POWER_OFF_HOLD_MS' (5000).
+    - Con una infusión en curso no se permite apagar: se mantiene OFF_CNTL = 1 y
+      se avisa al operador. Primero hay que salir del estado de infusión: STOP
+      lleva la FSM a ST_UNHOMED y libera el bloqueo. Se consideran infusión
+      ST_DISPENSING, ST_OCCLUSION_* y, cuando se implemente, ST_PAUSED con
+      sesión abierta.
+    - Sin infusión: ejecutar la secuencia de apagado seguro de la sección 4, cuyo
+      último paso es OFF_CNTL = 0.
+    - Soltar el pulsador antes de tiempo reinicia la cuenta. La pulsación de
+      encendido no cuenta: exigir que se suelte antes de habilitar el apagado.
+
+[ ] Aviso de batería crítica y apagado automático por batería mínima
+    - Al llegar al 10% de carga, avisar al operador (buzzer, LED_ALARM, HMI y MQTT)
+      para que conecte la AC. La infusión continúa. Según la curva de la sección 4,
+      10% equivale a ~12,6 V (1,14 V en el ADC).
+    - Si se alcanza el mínimo con una infusión activa, apagar a la fuerza. El
+      bloqueo por infusión vale solo para el pulsador. Secuencia:
+      1. Emitir la alarma.
+      2. Detener la infusión (STOP) y esperar a que el motor esté detenido.
+      3. Guardar los datos en flash (exige motor detenido).
+      4. Notificar el apagado y poner OFF_CNTL = 0.
+    - Si vuelve la AC antes del mínimo, cancelar el aviso.
+    - Si VIN_SENS cae por debajo del umbral mínimo (VBUS < 12 V), ejecutar la rutina
+      de apagado de todo el sistema y, como último paso, poner OFF_CNTL = 0 para
+      cortar la alimentación.
+
+[ ] Estado del cargador (CHRG_STATUS)
+    - L = cargando baterías; H = no está cargando.
+
+[ ] Variante: VIN_SENS conectado al bus de baterías
+    - Prever una función alternativa por si el sensado se hace sobre la batería
+      en lugar de VBUS.
+    - Ventaja: permite seguir la curva de carga.
+    - Desventaja: no permite medir los 24 V de la fuente principal.
+
+--- Sugerencias (a definir por el equipo) ---
+
+  Encendido y apagado:
+  a. Medir el tiempo de arranque y dimensionar 'Ton' con margen. El enclavamiento
+     debe ir antes de Wi-Fi, TFT y del beep inicial (el beep demora ~300 ms).
+  b. Contemplar el reinicio del micro en marcha (watchdog, reset): nadie presiona
+     el pulsador y escribir OFF_CNTL = 0 cortaría la alimentación en plena infusión.
+     Leer primero el registro de salida del PCAL9555 y, si estaba enclavado,
+     conservarlo.
+  c. Definir qué hacer si el PCAL9555 no responde: sin él no hay enclavamiento
+     posible. El mock no debe simular un encendido válido en el equipo real.
+  d. Definir qué datos guardar en el apagado forzado: 'SystemConfig_t' no incluye
+     datos de sesión. Como mínimo, volumen infundido, remanente, caudal y causa.
+     Requiere actualizar 'MEMORY_CONTRACT.md'.
+  e. Exigir que la tensión baja se mantenga unos segundos antes de apagar, para no
+     reaccionar a caídas breves por consumo del motor.
+
+  Umbrales:
+  f. Entre 1,45 V y 2,18 V no hay modo definido, y un pack 4S lleno (16,8 V) da
+     1,53 V. Propuesta: LINE por encima de 1,85 V, BATT por debajo de 1,75 V y
+     conservar el modo anterior entre ambos (histéresis).
+  g. Verificar con una descarga real cuánto tiempo queda entre el 10% y el corte,
+     y que alcance para reaccionar. Revisar también la alarma de batería baja: en
+     la curva de la sección 4, 20% son ~13,1 V, no 12,5 V.
+  h. Centralizar umbrales y factor de escala en 'system_config.h'. Hoy el 11.0
+     está escrito directamente en 'mqtt_consumer.c'.
+
+  Implementación:
+  i. Core 1 administra el ADC: debe muestrear ADC2 (GP28) y enviarlo a Core 0,
+     por ejemplo en 'DtoCore1HwStatus_t'. Filtrado, modo y alarmas van en Core 0.
+  j. Reutilizar los eventos existentes 'EV_PWR_BATTERY_UPD', 'EV_PWR_MAINS_DETECT'
+     y 'EV_ALARM_BATTERY_LOW'. Los 'EV_PWR_MAINS_LOST/RESTORED' de la sección 4
+     no existen en 'system_events.h'.
+  k. CHRG_STATUS = H es ambiguo (carga completa, sin batería o sin AC): combinarlo
+     con BATT_INSTALL y con el modo LINE/BATT antes de mostrarlo.
+  l. Resolver la variante de sensado con una constante de compilación (VBUS o
+     batería). En la variante batería, definir cómo detectar la AC: CHRG_STATUS no
+     alcanza, porque con carga completa también queda en H.
 ================================================================

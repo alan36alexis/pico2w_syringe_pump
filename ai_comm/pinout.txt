@@ -44,6 +44,33 @@ Mapeo completo de los pines
 ### Input voltage sensing
 * **GP28:** VIN_SENS (ADC)
 
+`VIN_SENS` es la tensión de VBUS escalada por un divisor de 100k (serie) y 10k (a masa), medida sobre la de 10k:
+`VADC = VBUS * 10k / (100k + 10k) = VBUS / 11` (0,0909). El esquemático lo redondea a 0,09; el firmware debe usar 1/11.
+
+Niveles transcriptos del esquemático:
+
+| VBUS | VADC (esquemático) | VADC real (VBUS / 11) |
+|:----:|:------------------:|:---------------------:|
+| 36 V | 3,30 V             | 3,27 V                |
+| 28 V | 2,54 V             | 2,55 V                |
+| 24 V | 2,16 V             | 2,18 V                |
+| 16 V | 1,44 V             | 1,45 V                |
+| 14 V | 1,26 V             | 1,27 V                |
+| 12 V | 1,08 V             | 1,09 V                |
+| 10 V | 0,90 V             | 0,91 V                |
+
+| Lectura (esquemático) | Interpretación en firmware            |
+|:----------------------|:--------------------------------------|
+| 2,16 V                | Modo LINE (AC activa)                 |
+| 1,44 V a 1,08 V       | Modo BATT (sin entrada AC)            |
+| 1,44 V                | Batería con carga máxima              |
+| 1,08 V                | Batería con carga mínima (corte)      |
+| < 1 V                 | Batería completamente descargada      |
+
+Durante la carga de la batería (AC activa) no se registra la curva de carga: la tensión va directo a 2,16 V.
+
+Corrección: el esquemático indica 1,33 V para 14 V; el valor correcto con su factor 0,09 es 1,26 V.
+
 ### PCAL9555 I/O Expander
 * **GP12:** SDA (I2C0, 400 kHz)
 * **GP13:** SCL (I2C0, 400 kHz)
@@ -56,13 +83,13 @@ Mapeo completo de los pines
 |:-----:|:--------:|:-----------:|:------------------|:---------:|:------------:|:------:|:------------------------------------------------|
 |   0   |   P0_0   |    Pin 4    | SW_PLAY_STOP      |    IN     |      UP      |  LOW   | Pulsador Arranque / Pausa de infusión           |
 |   1   |   P0_1   |    Pin 5    | SW_BOLUS          |    IN     |      UP      |  LOW   | Pulsador Purga / Bolo manual                    |
-|   2   |   P0_2   |    Pin 6    | SW_DETECT_H       |    IN     |      UP      |  LOW   | Pulsador de encendido / apagado (ON/OFF)        |
+|   2   |   P0_2   |    Pin 6    | /SW_DETECT        |    IN     |      UP      |  LOW   | Pulsador ON/OFF (L = presionado, H = libre)     |
 |   3   |   P0_3   |    Pin 7    | LED_ALARM         |    OUT    |     NONE     |  HIGH  | LED indicador visual de alarma                  |
 |   4   |   P0_4   |    Pin 8    | LED_BATT_STATUS   |    OUT    |     NONE     |  HIGH  | LED indicador de estado de batería / carga      |
 |   5   |   P0_5   |    Pin 9    | P0_5_AUX          |    NC     |      UP      |  N/A   | Auxiliar no utilizado (pull-up anti-flotación)  |
 |   6   |   P0_6   |   Pin 10    | P0_6_AUX          |    NC     |      UP      |  N/A   | Auxiliar no utilizado (pull-up anti-flotación)  |
 |   7   |   P0_7   |   Pin 11    | P0_7_AUX          |    NC     |      UP      |  N/A   | Auxiliar no utilizado (pull-up anti-flotación)  |
-|   8   |   P1_0   |   Pin 13    | OFF_CNTL          |    OUT    |     NONE     |  HIGH  | Control de auto-apagado / latch de alimentación |
+|   8   |   P1_0   |   Pin 13    | OFF_CNTL          |    OUT    |     NONE     |  HIGH  | H = alimentación principal activa; L = corta    |
 |   9   |   P1_1   |   Pin 14    | CHRG_STATUS       |    IN     |      UP      |  LOW   | Entrada estado cargador de batería              |
 |  10   |   P1_2   |   Pin 15    | BATT_INSTALL      |    IN     |      UP      |  LOW   | Entrada detección de batería instalada          |
 |  11   |   P1_3   |   Pin 16    | P1_3_NC           |    NC     |      UP      |  N/A   | No implementado (pull-up anti-flotación)        |
