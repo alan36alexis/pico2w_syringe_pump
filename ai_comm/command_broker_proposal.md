@@ -1,3 +1,7 @@
+> ⚠️ **Documento histórico — no ejecutar este prompt.** La propuesta no se implementó así: el problema se
+> resolvió con `cmd_dispatcher.c` (parser único) + `cmd_gate.c` (validación). Ver
+> [arquitectura_eda_y_comandos.md](arquitectura_eda_y_comandos.md). Marcado el 2026-12-23.
+
 # Prompt para Claude Code: Refactorización a Command Broker
 
 **Rol y Objetivo:**

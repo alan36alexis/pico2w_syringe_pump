@@ -1,6 +1,22 @@
 ================================================================
-TODO - pico2w_syringe_pump          (actualizado 2026-10-29)
+TODO - pico2w_syringe_pump          (actualizado 2026-12-23)
 ================================================================
+
+---------------------------------------------------------------
+0. DEFECTOS CONOCIDOS (verificados en código el 2026-12-23)
+---------------------------------------------------------------
+[ ] La pausa desde la TFT no funciona: 'ui_actions.c' envía "pause", que
+    'cmd_dispatcher' no reconoce; el motor sigue dispensando.
+[ ] La burbuja no detiene el motor (ver sección 3).
+[ ] El envelope MQTT con espacios ('{"cid": 1, "cmd": "stop"}') no se parsea:
+    el comando se pierde, incluso 'stop', y no hay ACK.
+[ ] No se emiten 'EV_APP_SESSION_*' (telemetry/session en 0), ni las alarmas
+    'EV_ALARM_OCCLUSION' / 'EV_ALARM_EOT', ni eventos 'EV_PWR_*'.
+[ ] 'ui_state.c' llama a 'cmd_gate_update_fsm_state()' (solo debe el broker).
+[ ] Definir P0_2 del PCAL9555: detección de jeringa (pinout.txt,
+    system_config.h), switch ON/OFF (MQTT_CONTRACT.md) o pulsador de encendido.
+[ ] Credenciales Wi-Fi de fábrica versionadas en 'headers/mqtt_client.h'.
+[ ] El checksum de 'SystemConfig_t' es una suma de bytes, no CRC32.
 
 ---------------------------------------------------------------
 1. PENDIENTE - Funcionalidad de Bomba y Control Clínico
@@ -56,7 +72,7 @@ TODO - pico2w_syringe_pump          (actualizado 2026-10-29)
 [ ] Conversión de ADC (FRC_SENS) a Presión Clínica en syringe_pump_api
     - Contexto: Actualmente Core 1 muestrea el sensor de fuerza analógico
       (GP26 / ADC0) y evalúa umbrales de oclusión directamente en voltios
-      crudos (2.0 V contacto, 3.0 V oclusión). La telemetría reporta
+      crudos (por defecto 0.3 V contacto, 0.5 V oclusión). La telemetría reporta
       'pressure_mmhg' y 'pressure_psi', pero sin un modelo físico real.
     - Modelo de conversión física:
       * Celda de carga / sensor piezorresistivo:
@@ -84,7 +100,7 @@ TODO - pico2w_syringe_pump          (actualizado 2026-10-29)
     - Reemplazar la configuración exclusiva en voltios por comandos
       con unidades clínicas (mmHg y PSI) conforme a IEC 60601-2-24:
       * 'set_occ_level,<0..3>': selección rápida de umbral por nivel
-        (L0=225, L1=450, L2=700, L3=975 mmHg).
+        (L0=225, L1=475, L2=725, L3=975 mmHg, según 'system_config.h').
       * 'set_occ_pressure,<valor>,<mmhg|psi>': umbral exacto de disparo.
       * 'set_occ_rel_pressure,<valor>,<mmhg|psi>': umbral de liberación
         post-oclusión para el retroceso anti-bolus.
@@ -281,7 +297,7 @@ TODO - pico2w_syringe_pump          (actualizado 2026-10-29)
 ---------------------------------------------------------------
 [x] Arquitectura EDA Pub-Sub Completa (Event-Driven):
     - Broker de eventos desacoplado ('event_broker') con cola centralizada
-      'g_event_broker_q' y distribución hacia consumidores especializados:
+      'g_core0_event_q' / 'g_crosscore_event_q' y distribución hacia consumidores especializados:
       'serial_consumer', 'mqtt_consumer' y 'hmi_consumer'.
 [x] Telemetría Multi-Rate en Tiempo Real:
     - Publicación periódica desacoplada: 'telemetry/sensors' (2 Hz),

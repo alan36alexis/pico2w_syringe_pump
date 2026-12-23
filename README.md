@@ -2,7 +2,7 @@
 
 Este proyecto implementa el control de una bomba de jeringa de alta precisión utilizando la placa **Raspberry Pi Pico W/2W (RP2040/RP2350)**. 
 
-Se destaca por el uso concurrente de un driver para motores paso a paso **TMC2209**, un sensor de presión SPI **Honeywell HSC**, conectividad Wi-Fi, y la utilización extensiva del hardware de la placa (DMA, Hardware Spinlocks, PIO).
+Se destaca por el uso concurrente de un driver para motores paso a paso **TMC2209**, sensores analógicos de fuerza/oclusión y de burbuja, un expansor I2C **PCAL9555**, pantalla táctil, conectividad Wi-Fi, y la utilización extensiva del hardware de la placa (DMA, Hardware Spinlocks, PIO).
 
 ## Arquitectura Dual-Core Híbrida
 
@@ -13,7 +13,7 @@ El núcleo 1 se ejecuta **sin sistema operativo (Baremetal)** impulsado completa
 - **Responsabilidades:**
   - **Máquina de estados de movimiento table-driven** (`src/fsm_table.c`): dos tablas de transiciones (`GLOBAL[]` de alta prioridad + `TRANSITIONS[]` por estado) con guards, actions y una política por defecto sin `default: break` silencioso. Incluye auditoría de cobertura de la matriz completa estado × evento (trazabilidad IEC 62304).
   - **Tres capas de detección de falla**: finales de carrera físicos (Layer 1), stall por encoder — cuenta sin cambio con DMA activo (Layer 2), y deadline derivado de distancia/velocidad (Layer 3). *StallGuard del TMC2209 no se usa como mecanismo de seguridad* (poco confiable a baja velocidad); queda como telemetría diagnóstica opcional.
-  - Comunicación SPI1 ultrarrápida (1 MHz) con el sensor de presión Honeywell para monitorear sobrepresiones con lecturas deterministas cada 500 ms.
+  - Muestreo por ADC del sensor de fuerza (GP26, detección de contacto y oclusión) y del sensor óptico de burbuja (GP27). La burbuja hoy solo genera alarma: **no detiene el motor**.
   - Generación de pulsos para el motor usando la abstracción en C hacia el componente PIO y perfiles trapezoidales de 2 segmentos en DMA para aceleración/desaceleración suave del TMC2209.
   - Lectura de encoder de cuadratura por PIO (semi-lazo cerrado de posición durante el dispensado, `src/closed_loop.c`).
   - Configuración UART bidireccional asíncrona dedicada (57600 baudios) para programar microstepping y corriente del motor dinámicamente en el TMC2209.
@@ -38,13 +38,14 @@ El kernel de FreeRTOS en el Core 0 administra las tareas de red, telemetría, co
 | `Init` | `task_init` | 2 | 1024 w (4096 B) | [`src/core0_main.c`](src/core0_main.c) | Transitoria (autoeliminación) | Carga config de Flash, sincroniza umbrales ADC/anti-bolus/calibración con Core 1, inicializa I2C/PCAL9555 y Wi-Fi CYW43, lanza `MQTT_Task` y `WiFi_Keepalive`, y se destruye (`vTaskDelete`). |
 | `MQTT_Rx` | `mqtt_rx_task` | 2 | 1024 w (4096 B)<br>*(MINIMAL × 8)* | Def: [`src/mqtt_client.c`](src/mqtt_client.c)<br>Crea: [`src/core0_main.c`](src/core0_main.c) | Activa | Procesa cola de mensajes MQTT entrantes, desempaqueta envelope JSON (`{"cid":N,"cmd":"..."}`), ejecuta el comando mediante el despachador unificado y emite ACK QoS 1. |
 | `MQTT_Task` | `mqtt_client_task` | 2 | 512 w (2048 B)<br>*(MINIMAL × 4)* | Def: [`src/mqtt_client.c`](src/mqtt_client.c)<br>Crea: [`src/core0_main.c`](src/core0_main.c) | Activa (lanzada por `Init`) | Inicializa el cliente lwIP MQTT, configura tópicos del dispositivo, gestiona la conexión con el broker y publica presencia online/LWT. |
-| `MqttCons` | `task_mqtt_consumer` | 2 (`MQTT_CONS_PRIORITY`) | 768 w (3072 B)<br>*(MINIMAL × 6)* | [`src/mqtt_consumer.c`](src/mqtt_consumer.c) | Activa | Consumidor EDA: mantiene el snapshot del sistema y publica telemetría periódica multi-rate (`sensors` 500 ms, `motion` 1 s, `session` 2 s) y eventos de FSM o alarma. |
+| `MqttCons` | `task_mqtt_consumer` | 2 (`MQTT_CONS_PRIORITY`) | 768 w (3072 B)<br>*(MINIMAL × 6)* | [`src/mqtt_consumer.c`](src/mqtt_consumer.c) | Activa | Consumidor EDA: mantiene el snapshot del sistema y publica telemetría periódica multi-rate (`sensors` y `realtime` 500 ms, `motion` 1 s, `session` 2 s) y eventos de FSM o alarma. |
 | `HmiCons` | `task_hmi_consumer` | 2 (`HMI_CONS_PRIORITY`) | 512 w (2048 B)<br>*(MINIMAL × 4)* | [`src/hmi_consumer.c`](src/hmi_consumer.c) | Activa | Consumidor EDA: actualiza el snapshot del estado clínico de UI (`ui_state`) y despacha eventos a widgets LVGL. |
-| `TFT` | `task_tft` | 2 (`tskIDLE_PRIORITY + 2`) | 4096 w (16384 B / 16 KB) | [`src/core0_main.c`](src/core0_main.c) | Condicional (`ENABLE_TFT`) | Ciclo principal de visualización TFT y motor LVGL: inicializa display ST7789, ejecuta `modulo_tft_run_once()` cada 5 ms y actualiza widgets interactivos. |
-| `CLI` | `task_cli` | 1 | 384 w (1536 B)<br>*(MINIMAL × 3)* | [`src/core0_main.c`](src/core0_main.c) | Activa | Línea de comandos por consola serie (UART/USB CDC): lectura no bloqueante de caracteres, soporte de retroceso/eco y envío a `cmd_dispatch_string()`. |
+| `TFT` | `task_tft` | 2 (`tskIDLE_PRIORITY + 2`) | 2048 w (8192 B) | [`src/core0_main.c`](src/core0_main.c) | Condicional (`ENABLE_TFT`) | Ciclo principal de visualización TFT y motor LVGL: inicializa display ST7796, ejecuta `modulo_tft_run_once()` cada 5 ms y actualiza widgets interactivos. |
+| `CLI` | `task_cli` | 1 | 768 w (3072 B)<br>*(MINIMAL × 6)* | [`src/core0_main.c`](src/core0_main.c) | Activa | Línea de comandos por consola serie (UART/USB CDC): lectura no bloqueante de caracteres, soporte de retroceso/eco y envío a `cmd_dispatch_string()`. |
 | `Blinky` | `task_blinky` | 1 | 512 w (2048 B)<br>*(MINIMAL × 4)* | [`src/core0_main.c`](src/core0_main.c) | Activa | Indicador visual LED onboard (CYW43): pulso rápido con Wi-Fi conectado, pulso lento en espera o latido mínimo de bajo consumo si Wi-Fi está apagado. |
-| `WiFi_Keepalive` | `wifi_keepalive_task` | 1 | 1024 w (4096 B) | [`src/core0_main.c`](src/core0_main.c) | Activa (lanzada por `Init`) | Supervisa periódicamente (cada 10 s) el enlace TCP/IP Wi-Fi y ejecuta reconexiones automáticas si el link cae. |
+| `WiFi_Keepalive` | `wifi_keepalive_task` | 1 | 2048 w (8192 B) | [`src/core0_main.c`](src/core0_main.c) | Activa (lanzada por `Init`) | Supervisa periódicamente (cada 5 s; reintento cada 60 s si no hay red) el enlace TCP/IP Wi-Fi y ejecuta reconexiones automáticas si el link cae. |
 | `IO_Expander` | `task_io_expander` | 1 | 384 w (1536 B)<br>*(MINIMAL × 3)* | Def: [`src/io_expander.c`](src/io_expander.c)<br>Crea: [`src/io_expander.c`](src/io_expander.c) | Activa (si PCAL9555 responde) | Sondeo I2C a 20 Hz con debounce de 100 ms de pulsadores de hardware (Play/Stop, Bolo, presencia jeringa), verificación acústica inicial del buzzer (2 beeps) y emisión de `EV_ACT_IO_EXP_INPUT`. |
+| `MockPCAL` | `task_mock_pcal9555` | 1 | 256 w (1024 B) | [`src/mock_pcal9555.c`](src/mock_pcal9555.c) | Solo si el PCAL9555 no responde | Emite entradas simuladas del expansor para operar sin el hardware. |
 | `CmdExample` | `task_example_internal_cmd` | 1 | 256 w (1024 B)<br>*(MINIMAL × 2)* | [`src/core0_main.c`](src/core0_main.c) | Activa | Tarea de prueba interna: inicializa parámetros clínicos de jeringa (`Pump_Init`, `Pump_SelectSyringe`) y permanece en reposo periódico. |
 | `SysMon` | `task_system_monitor` | 1 | 384 w (1536 B)<br>*(MINIMAL × 3)* | [`src/core0_main.c`](src/core0_main.c) | Condicional (`ENABLE_SYS_HEALTH_MONITOR`) | Diagnóstico de salud: lee la temperatura interna del micro vía ADC e imprime el *High Water Mark* (stack libre mínimo histórico) de cada tarea FreeRTOS activa. |
 
@@ -117,14 +118,14 @@ Ambas interfaces convergen en el mismo parser (`cmd_dispatch_string`) y la misma
 | Comando Payload | Descripción | Notas |
 |---|---|---|
 | `stop_imm` o `STOP_IMM` | Parada inmediata (Hard Stop) | Frena el motor deteniendo su generador abruptamente. Prioridad máxima: se procesa antes que cualquier comando pendiente en la cola. |
-| `stop` o `STOP` | Parada suave (Soft Stop) | Desacelera respetando la rampa de 2 segmentos hasta llegar a 0. |
+| `stop` o `STOP` | Parada | Hoy es idéntica a `stop_imm` (parada inmediata, sin rampa). |
 | `fsm_home,<VEL>` | FSM: Inicio (Homing) | Inicia la secuencia de búsqueda del tope de inicio a la velocidad indicada (um/s). Ej: `fsm_home,1500.0` |
 | `fsm_search,<VEL>` | FSM: Buscar jeringa | Inicia la búsqueda del émbolo de la jeringa a la velocidad indicada (um/s). Ej: `fsm_search,1200.0` |
 | `fsm_dispense,<TARGET>,<VEL>` | FSM: Dosificar | Inicia la dosificación a una posición dada (um) y velocidad (um/s). Ej: `fsm_dispense,10000.0,450.0` |
 | `fsm_search_eot` | FSM: Buscar Fin de Carrera | Busca el tope de fin de carrera (End Of Travel). |
-| `fsm_reset` | FSM: Reset | Resetea la máquina de estados a ST_UNHOMED. |
+| `fsm_reset` | FSM: Reset | Detiene y resetea la máquina de estados a ST_UNHOMED. |
 | `fsm_cont` | FSM: Continuar | Continúa la dosificación previamente pausada. |
-| `fsm_occ_rel` | FSM: Liberar Oclusión | Retrocede el motor para liberar presión tras una oclusión. |
+| `fsm_occ_rel` | FSM: Liberar Oclusión | Retrocede el motor para liberar presión (solo desde `ST_OCCLUSION_STOPPING`). |
 | `fsm_resume` | FSM: Reanudar | Reanuda la operación después de resolver un evento. |
 | `fsm_calibrate[,<VEL_MOVE>[,<VEL_SEEK>]]` | FSM: Calibrar Encoder | Secuencia de ida y vuelta a los topes para medir el recorrido máximo en encoder counts. Velocidades opcionales (0 o ausente = default). El resultado se persiste automáticamente en Flash y se recarga al boot. Ej: `fsm_calibrate,1500,800` |
 | `fsm_enc_reset` | Reset de encoder | Pone en cero la cuenta del encoder. No pasa por el gate ni cambia el estado FSM. |
@@ -133,9 +134,9 @@ Ambas interfaces convergen en el mismo parser (`cmd_dispatch_string`) y la misma
 | `nsteps,<pasos>,<freq_hz>` | Movimiento por pasos puros | Inyecta N pasos a una frecuencia fija (Hz). Ej: `nsteps,3200,500.0` |
 | `<POSICION>,<VELOCIDAD>` | Movimiento lineal (fallback) | Mueve a la posición indicada (um) a la velocidad indicada (um/s). Se ejecuta si el payload no coincide con ningún comando anterior. Ej: `15000.0,500.0` |
 
-### Comandos de Configuración Exclusivos de CLI
+### Comandos de Configuración y Red
 
-Actualmente, estos comandos son accesibles mediante la consola serial y se utilizan para guardar datos persistentes en la memoria **Flash** del microcontrolador (Thread-Safe mediante *multicore lockout*).
+Se usan normalmente por la consola serial (el parser es común, así que MQTT también los acepta) y se utilizan para guardar datos persistentes en la memoria **Flash** del microcontrolador (Thread-Safe mediante *multicore lockout*).
 
 | Comando CLI | Descripción |
 |---|---|
@@ -182,7 +183,7 @@ Actualmente, estos comandos son accesibles mediante la consola serial y se utili
 | `ADC` | Lecturas y umbrales del ADC (fuerza, oclusión). |
 | `PRG` | Progreso del movimiento en curso (porcentaje y posición mm). |
 | `ENC` | Lecturas del encoder (cuentas, posición y velocidad). |
-| `MTR` | Eventos y parámetros de movimiento del motor. |
+| `MTR` / `MOT` | Eventos y parámetros de movimiento del motor (incluye TMC). |
 | `HWS` | Telemetría de hardware en tiempo real (ADC fuerza, burbuja, switches, motor). |
 
 > [!NOTE]
@@ -199,33 +200,33 @@ Ver `MQTT_CONTRACT.md` en la raíz del repo para el contrato completo (esquemas 
 | Tópico | QoS | Retain | Descripción |
 |--------|-----|--------|-------------|
 | `bj/{id}/status` | 1 | Sí | Online/Offline. LWT configurado: el broker publica `offline` si se pierde el keepalive (60 s). |
-| `bj/{id}/cmd` | 1 | No | Comandos con envelope `{"cid":N,"cmd":"..."}` (fallback a string crudo para debug) |
-| `bj/{id}/cmd/ack` | 1 | No | Confirmación de comandos con correlation ID `{"cid":N,"result":"accepted"\|"rejected"}` |
-| `bj/{id}/telemetry` | 0 | No | JSON de telemetría clínica cada 2 s *(legacy — convive con los sub-tópicos hasta validar en hardware)* |
-| `bj/{id}/telemetry/sensors` | 0 | No | Presión (psi/mmHg) cada 500 ms — publicado por `mqtt_consumer` |
-| `bj/{id}/telemetry/motion` | 0 | No | Encoder, posición, velocidad, progreso cada 1 s — publicado por `mqtt_consumer` |
-| `bj/{id}/telemetry/session` | 0 | No | Sesión de infusión (volúmenes, tasa, tiempo) cada 2 s — publicado por `mqtt_consumer` |
-| `bj/{id}/event` | 1 | No | Transiciones de estado FSM `{"type":"state","from":N,"to":N}` (eventos de alarma: pendiente) |
+| `bj/{id}/cmd` | 1 | No | Comandos con envelope `{"cid":N,"cmd":"..."}` (o string crudo, sin ACK) |
+| `bj/{id}/cmd/ack` | 1 | No | `{"cid":N,"result":"accepted"\|"rejected"}` |
+| `bj/{id}/telemetry/sensors` | 0 | No | Presión (psi/mmHg, valor provisorio) cada 500 ms |
+| `bj/{id}/telemetry/realtime` | 0 | No | LSW, encoder, ADC, PCAL9555 y motor cada 500 ms |
+| `bj/{id}/telemetry/motion` | 0 | No | Encoder, posición, velocidad, progreso cada 1 s |
+| `bj/{id}/telemetry/session` | 0 | No | Sesión de infusión cada 2 s (**volúmenes y caudal aún en 0**) |
+| `bj/{id}/event` | 1 | No | Transiciones FSM y alarmas (hoy solo `bub` y `drv`) |
 
 **Suscripción recomendada en Node-RED:**
 ```
-bj/+/status     QoS 1, retain=true
-bj/+/telemetry  QoS 0
-bj/+/event      QoS 1
-bj/+/cmd/ack    QoS 1
+bj/+/status       QoS 1, retain=true
+bj/+/telemetry/#  QoS 0
+bj/+/event        QoS 1
+bj/+/cmd/ack      QoS 1
 ```
 
 #### Comandos vía `bj/{id}/cmd`
 
-El payload debe ser un JSON con correlation ID y el string de comando:
+El payload debe ser un JSON **compacto (sin espacios)**, con `cid` primero; con espacios el comando se descarta sin ACK:
 ```json
-{"cid": 17, "cmd": "fsm_dispense,10000.0,450.0"}
+{"cid":17,"cmd":"fsm_dispense,10000.0,450.0"}
 ```
 Los strings de comando son los mismos que los de la CLI (ver tabla de comandos más arriba).
 
 #### Tópicos legacy (eliminados en PR2)
 
-Los tópicos `syringe_pump/*` fueron eliminados del firmware. No usar en integraciones nuevas.
+Los tópicos `syringe_pump/*` y el monolítico `bj/{id}/telemetry` ya no se publican. No usar en integraciones nuevas.
 
 ### TODO
 
@@ -238,8 +239,8 @@ Los tópicos `syringe_pump/*` fueron eliminados del firmware. No usar en integra
 - [x] Migrar telemetría y logs a `bj/{id}/...` (eliminar literales `syringe_pump/*`) **PR2**
 - [x] `nodered/pump_simulator.py` en el repo con tópicos `bj/{id}/*` actualizados **PR2**
 - [x] `cmd_envelope` + ACK correlacionado en `bj/{id}/cmd/ack` **PR3**
-- [x] `MQTT_MAX_PAYLOAD=256` — fix truncamiento silencioso de telemetría (~162 chars > 127) **PR4**
-- [ ] Dashboard Node-RED: overview, detalle, alarmas, control remoto, datalog
+- [x] `MQTT_MAX_PAYLOAD` (hoy 384) — fix truncamiento silencioso de telemetría (~162 chars > 127) **PR4**
+- [ ] Dashboard Node-RED: ver avance en [`docker/TODO_Dashboard.txt`](docker/TODO_Dashboard.txt)
 - [ ] Notificaciones PWA (Web Push)
 
 #### Firmware
@@ -249,11 +250,12 @@ Los tópicos `syringe_pump/*` fueron eliminados del firmware. No usar en integra
 - [x] Pipeline unificado de comandos con validación de estado FSM (`cmd_dispatcher` + `cmd_gate`).
 - [x] Calibración punta a punta con persistencia en Flash y recarga al boot.
 - [x] Detección de fallas por capas: stall de encoder, deadline de movimiento, timeouts de release de LSW.
-- [ ] Implementar libreria de control de TFT+Touch y lógica de menues. **WIP** *(submodulo integrado en branch `tft_integration`)*
+- [ ] TFT + touch y lógica de menús. **WIP** *(integrado en `main` con LVGL/EEZ; faltan pausa y banners de alarma, ver `UI_BJ_CONTRACT.md`)*
 - [ ] Implementar control lazo cerrado (driver+motor PAP, encoder). **WIP** *(lazo de desplazamiento activo; lazo de velocidad pendiente)*
 - [ ] Implementar watchdog de hardware alimentado desde ambos cores.
 - [ ] Librería sensor de fuerza: ADC → presión (mmHg), calibración persistida, detección de desconexión.
-- [ ] Detector de burbujas + integración a FSM.
+- [ ] Detector de burbujas: integración a la FSM *(el muestreo y la alarma ya existen)*.
+- [ ] Publicar sesión clínica y alarmas de oclusión/EOT/batería por el broker.
 - [ ] Migrar Flash a littlefs (config, calibración, log de eventos, sesiones).
 - [ ] RTC DS3231 + timestamps reales en eventos y sesiones.
 - [ ] Rutina de autochequeo inicial (POST) al boot.

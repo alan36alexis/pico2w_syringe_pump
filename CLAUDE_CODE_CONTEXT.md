@@ -8,7 +8,7 @@
 > **Leer completo antes de tocar cualquier archivo.** La sección 9 (Reglas invariantes)
 > es de cumplimiento obligatorio: un cambio que las viole se considera incorrecto aunque compile.
 
-**Última actualización:** 2026-07-07 (rama `tft_integration`)
+**Última actualización:** 2026-12-23 (rama `main`)
 
 ---
 
@@ -21,7 +21,7 @@
 
 Sistema embebido sobre Raspberry Pi Pico 2W (RP2350) que controla una bomba jeringa de
 precisión con motor PAP (NEMA 17 + reductora + driver TMC2209), encoder de posición,
-sensor de presión/fuerza para detección de oclusión, display TFT táctil, y conectividad
+sensor de fuerza para detección de oclusión, sensor óptico de burbuja, expansor I2C PCAL9555, display TFT táctil, y conectividad
 IoT vía MQTT/WiFi con dashboard en Node-RED.
 
 | Capa | Tecnología |
@@ -29,9 +29,9 @@ IoT vía MQTT/WiFi con dashboard en Node-RED.
 | MCU | RP2350 (Pico 2W), dual-core: FreeRTOS v11 (Core 0) + baremetal (Core 1), Pico SDK v2.2.0 |
 | Motor | TMC2209 por UART, pulsos por PIO, perfiles trapezoidales 2 segmentos por DMA |
 | Encoder | Cuadratura por PIO (semi-lazo cerrado de posición) |
-| HMI local | TFT 4" + touch (submódulo `lib/tft_touch_module`, LVGL) — gated por `ENABLE_TFT` |
+| HMI local | TFT 4" ST7796 + touch, LVGL 8.4 con pantallas EEZ Studio (`ui/`) — gated por `ENABLE_TFT` |
 | IoT | MQTT sobre lwIP (CYW43), broker Mosquitto, dashboard Node-RED + Dashboard 2.0 |
-| Persistencia | Flash interna (sector raw con magic+CRC); littlefs planificado |
+| Persistencia | Flash interna (sector raw con magic + suma de bytes); littlefs planificado |
 | Simulador | `nodered/pump_simulator.py` (Python + paho-mqtt), entorno Docker completo en `docker/` |
 
 ---
@@ -41,7 +41,7 @@ IoT vía MQTT/WiFi con dashboard en Node-RED.
 ```
 src/                    ← .c del firmware
   main.c                ← entry: system_queues_init() → lanza Core 1 → arranca FreeRTOS
-  core0_main.c          ← creación de tareas FreeRTOS, CLI, telemetría legacy, SysMon
+  core0_main.c          ← creación de tareas FreeRTOS, CLI, Wi-Fi, TFT, SysMon
   core1_main.c          ← loop baremetal: polling sensores/LSW, inyección de eventos, FSM
   fsm_table.c           ← FSM table-driven de Core 1 (GLOBAL[] + TRANSITIONS[] + policy)
   cmd_dispatcher.c      ← parser único de comandos string (CLI/MQTT/HMI)
@@ -55,10 +55,15 @@ src/                    ← .c del firmware
   hmi_consumer.c        ← consumer: eventos → ui_state / LVGL (no-op sin ENABLE_TFT)
   mqtt_client.c         ← cliente MQTT lwIP, colas TX/RX, LWT, envelope cmd/ack
   mqtt_topics.c         ← accessors de tópicos bj/{id}/... (sin literales en el código)
-  config_manager.c      ← persistencia SystemConfig_t en flash (magic + CRC)
+  config_manager.c      ← persistencia SystemConfig_t en flash (magic + checksum)
   syringe_pump_api.c    ← modelo clínico: PumpContext_t, conversión mL/h ↔ um/s
   closed_loop.c         ← corrección de posición por encoder durante dispensado
   ui_state.c / ui_events.c ← estado compartido y eventos de la UI TFT
+  ui_actions.c          ← callbacks de la UI (EEZ) → cmd_dispatch_string()
+  ModuloTFT.c, display_driver.c, touch_driver.c, encoder_driver.c ← hardware de la UI
+  i2c_bus.c, pcal9555.c, io_expander.c ← bus I2C0 y expansor PCAL9555
+  mock_pcal9555.c       ← emulación del expansor si no responde
+  test_modes.c          ← modos de prueba de banco
 headers/                ← TODOS los .h del firmware (no hay headers en src/)
   system_events.h       ← SystemEventID_t, DTOs, SystemEvent_t, CORE1_EMIT
   system_queues.h       ← colas + CORE0_EMIT
@@ -66,11 +71,13 @@ headers/                ← TODOS los .h del firmware (no hay headers en src/)
   ...(un .h por cada .c de src/)
 lib/
   tmc2209/              ← driver TMC2209 (UART + PIO)
-  honeywell/            ← sensor de presión SPI
-  tft_touch_module/     ← submódulo git (AleeGallo/ProyectoFinal)
+  honeywell/            ← driver SPI Honeywell (no se compila; reemplazado por sensor analógico)
+  tft_touch_module/     ← submódulo git: proyecto EEZ Studio y firmware original de la UI
+ui/                     ← código generado por EEZ Studio
+eez/, lvgl/, freertos/  ← librerías
 tools/fsm_test/         ← test golden de la FSM, compilable en host (sin Pico SDK)
 docker/                 ← mosquitto + Node-RED + simulador (desarrollo offline)
-nodered/                ← pump_simulator.py + flows
+nodered/                ← pump_simulator.py (los flows están en docker/)
 ```
 
 **Documentos de contrato (raíz del repo) — consultarlos antes de tocar el área correspondiente:**
@@ -92,7 +99,7 @@ Core 0 ── FreeRTOS ──  WiFi/MQTT · CLI · Event Broker · Consumers · 
    crosscore_cmd_queue (comandos ↓)     g_crosscore_event_q (eventos ↑)
               │         [ambas: queue_t del Pico SDK, lock-free, no bloqueantes]
               ▼                                    │
-Core 1 ── Baremetal ──  FSM motion · Motor PAP/DMA · Encoder PIO · Sensor presión · LSW
+Core 1 ── Baremetal ──  FSM motion · Motor PAP/DMA · Encoder PIO · ADC fuerza/burbuja · LSW
 ```
 
 **Razón de diseño:** Core 1 opera con plazos de microsegundos (perfiles de velocidad,
@@ -155,10 +162,13 @@ Tareas creadas en `core0_main.c` (y por los `*_start()` de cada módulo):
 | `Init` | Config desde flash, restaura calibración, arranca red | 2 |
 | `MQTT_Task` / `MQTT_Rx` | Conexión/keepalive MQTT · recepción y despacho de comandos | 2 |
 | `CLI` | Consola serial → `cmd_dispatch_string()` | 1 |
-| `SerialCons` / `MqttCons` / `HmiCons` | Consumers de eventos | 1 |
-| `SysMon` | Stack high-water-marks, salud del sistema | 1 |
+| `SerialCons` | Consumer serial | 1 |
+| `MqttCons` / `HmiCons` | Consumers MQTT y HMI | 2 |
+| `IO_Expander` / `MockPCAL` | Sondeo del PCAL9555 o su emulación | 1 |
+| `CmdExample` | Inicializa `syringe_pump_api` (prueba interna) | 1 |
+| `SysMon` | Salud del sistema (deshabilitado: `ENABLE_SYS_HEALTH_MONITOR` comentado) | 1 |
 | `Blinky`, `WiFi_Keepalive` | Housekeeping | 1 |
-| `UI_Input`, `TFT` | Solo con `ENABLE_TFT`: input táctil/teclas y render LVGL | 2–3 |
+| `UI_Input`, `TFT` | Solo con `ENABLE_TFT`: `TFT` renderiza y lee el touch; `UI_Input` está vacía | 2–3 |
 
 ---
 
@@ -193,6 +203,8 @@ Core 0 ── CORE0_EMIT ──► g_core0_event_q (FreeRTOS, cap. 24) ───
 - `broker_side_effects()` en `event_broker.c` es el único lugar para efectos colaterales
   de eventos (hoy: actualizar espejo FSM del cmd_gate, `Pump_UpdatePressure`, flag de
   calibración dirty).
+- **Huecos actuales:** nadie emite `EV_APP_SESSION_*`, `EV_ALARM_OCCLUSION`, `EV_ALARM_EOT`,
+  `EV_PWR_*` ni `EV_ACT_PRESSURE` (la presión sale de `EV_HW_CORE1_STATUS`).
 
 ---
 
@@ -201,7 +213,7 @@ Core 0 ── CORE0_EMIT ──► g_core0_event_q (FreeRTOS, cap. 24) ───
 ```
 CLI (task_cli) ─────────┐
 MQTT (mqtt_client.c) ───┼──► cmd_dispatch_string(str, src, cid)   [cmd_dispatcher.c]
-TFT/HMI (futuro/BLE) ───┘         │  parseo único + emite EV_APP_CMD_EXECUTED
+TFT (ui_actions.c) ─────┘         │  parseo único + emite EV_APP_CMD_EXECUTED
                                   ▼
                         cmd_gate_execute(action, p1, p2)          [cmd_gate.c]
                                   │  valida contra espejo del estado FSM de Core 1
@@ -240,16 +252,16 @@ strings de tópicos**.
 bj/{id}/status      QoS 1  retain 1   online/offline + LWT
 bj/{id}/cmd         QoS 1             envelope {"cid":N,"cmd":"..."} (fallback string crudo)
 bj/{id}/cmd/ack     QoS 1             {"cid":N,"result":"accepted"|"rejected"}
-bj/{id}/telemetry   QoS 0             JSON clínico cada 2 s (legacy, task_pump_telemetry)
 bj/{id}/event       QoS 1             transiciones FSM {"type":"state","from":N,"to":N}
-                                      (eventos de alarma por MQTT: pendiente)
+                                      y alarmas (hoy solo "bub" y "drv")
 bj/{id}/telemetry/sensors   QoS 0     presión (500 ms)     ┐
+bj/{id}/telemetry/realtime  QoS 0     hardware (500 ms)    │
 bj/{id}/telemetry/motion    QoS 0     encoder/avance (1 s) ├ publicados por mqtt_consumer
 bj/{id}/telemetry/session   QoS 0     infusión (2 s)       ┘
 ```
 
 Payloads de comandos = los mismos strings de la CLI (ver tabla del README).
-`MQTT_MAX_PAYLOAD = 256`. Publicaciones QoS 1 vía `mqtt_client_publish_qos1()`.
+`MQTT_MAX_PAYLOAD = 384`. El envelope se parsea con `sscanf`: exige JSON compacto, sin espacios. Publicaciones QoS 1 vía `mqtt_client_publish_qos1()`.
 
 ---
 
@@ -324,13 +336,15 @@ pasando + auditoría de cobertura sin celdas sin clasificar.
 
 ## 11. Estado actual y trabajo pendiente
 
-- **Rama activa:** `tft_integration` (la integración TFT está en scaffold; el grueso del
-  trabajo reciente fue la migración EDA y la FSM table-driven).
+- **Rama principal:** `main` (integra EDA, FSM table-driven, MQTT multi-rate y la UI TFT).
 - **Backlog priorizado y decisiones descartadas:** ver `TODO_notes.txt` (mantenerlo
   actualizado al completar o descartar items).
-- Convivencia transitoria: `task_pump_telemetry` (telemetría legacy en un solo JSON) y
-  `mqtt_consumer` (sub-tópicos multi-rate) corren en paralelo hasta validar el nuevo en
-  hardware; después se elimina el legacy.
+- **Defectos conocidos (verificados en código, sin corregir):**
+  1. La pausa desde la TFT envía `pause`, que el dispatcher no reconoce: el motor sigue.
+  2. La burbuja emite `EV_ALARM_BUBBLE` pero la FSM no la procesa: el motor no se detiene.
+  3. El envelope MQTT con espacios no se parsea: el comando (incluso `stop`) se pierde sin ACK.
+  4. Sesión clínica y alarmas de oclusión/EOT/energía no llegan al broker.
+  5. `ui_state.c` llama a `cmd_gate_update_fsm_state()` (viola la regla invariante 4).
 
 ---
 

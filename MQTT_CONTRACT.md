@@ -3,6 +3,24 @@
 Documento oficial de referencia para el firmware (Pico 2 W / RP2350), el simulador en Python y el dashboard (Node-RED).
 Todo mensaje MQTT del sistema debe conformar los esquemas, tipos y políticas definidos en este documento.
 
+**Última actualización:** 2026-12-23.
+
+## Estado de implementación en el firmware
+
+El contrato define el objetivo común. El simulador cubre más que el firmware; estas son las diferencias:
+
+| Elemento del contrato | Firmware hoy |
+|---|---|
+| `telemetry/session` | Se publica, pero con volúmenes, caudal y tiempo en 0: nadie emite los eventos `EV_APP_SESSION_*` |
+| `pressure_psi` / `pressure_mmhg` | Valor provisorio: `psi = V_FRC × 1.5` (sin calibración física) |
+| Alarmas en `event` | Solo `bub` y `drv` (esta, ante falla de inicio UART del TMC2209). `occ`, `eot`, `bat` y `mains` no se emiten |
+| Alarma `bub` | **Notifica pero no detiene el motor** (la FSM no procesa burbuja) |
+| Eventos `{"type":"info"}` | No se publican |
+| `reason` en `cmd/ack` | No se envía |
+| `vin_sens_v` / `vin_sens_raw` | Valor fijo nominal: no se lee ADC2 |
+| `motor.stallguard` | Sin `ENABLE_STALLGUARD_LOG` es un valor fijo (240 en movimiento, 0 detenido) |
+| `sim_fault` | Solo lo atiende el simulador |
+
 > **Nota sobre el tópico legado:** El antiguo tópico monolítico `bj/{device_id}/telemetry` ha sido reemplazado formalmente por la arquitectura multi-rate EDA dividida en sensores, hardware en tiempo real, cinemática y sesión clínica.
 
 ---
@@ -97,13 +115,17 @@ Publicado cada **500 ms** (2 Hz) con QoS 0. Expone el estado eléctrico y físic
 | **`adc.vin_sens_raw`** | int | 0 – 4095 | Lectura cruda de 12 bits en pin ADC2 (`VIN_SENS`, GP28). $V_{\text{pin}} = V_{\text{IN}} / 11$ |
 | **`pcal9555.sw_play_stop`** | int (0/1) | 0 = pulsado, 1 = reposo | P0_0: Pulsador de Arranque / Pausa |
 | **`pcal9555.sw_bolus`** | int (0/1) | 0 = pulsado, 1 = reposo | P0_1: Pulsador de Bolo / Purga manual |
-| **`pcal9555.sw_detect_h`** | int (0/1) | 0 = ON, 1 = OFF | P0_2: **Switch principal ON / OFF** del equipo (`0 = Encendido`, `1 = Apagado`) |
+| **`pcal9555.sw_detect_h`** ⚠️ | int (0/1) | 0 = ON, 1 = OFF | P0_2: **Switch principal ON / OFF** del equipo (`0 = Encendido`, `1 = Apagado`) |
 | **`pcal9555.chrg_status`** | int (0/1) | 0 = cargando, 1 = standby | P1_1: Indicador de estado del cargador de litio (Open-drain activo bajo) |
 | **`pcal9555.batt_install`** | int (0/1) | 0 = instalada, 1 = desconectada | P1_2: Detección de presencia física del pack de batería |
 | **`motor.ena`** | int (0/1) | 0 = libre, 1 = habilitado | Señal de habilitación hacia driver TMC2209 (`MOTOR_ENA_PIN`, GP8) |
 | **`motor.dir`** | int (0/1) | 1 = avance, 0 = retroceso | Señal de dirección hacia TMC2209 (`MOTOR_DIR_PIN`, GP2) |
 | **`motor.dir_str`** | string | `"FORWARD"`, `"REVERSE"`, `"IDLE"` | Dirección física en formato legible |
 | **`motor.stallguard`** | int | 0 – 1023 | Registro de esfuerzo mecánico `SG_RESULT` del TMC2209 (< 60 indica bloqueo/stall) |
+
+> ⚠️ **Definición de P0_2 sin resolver:** este contrato lo describe como switch ON/OFF del equipo,
+> `pinout.txt` y `system_config.h` como detección de jeringa instalada, y `TODO_notes.txt` como pulsador
+> de encendido. Confirmar contra el esquemático antes de usar la señal.
 
 #### Calibración y Modelado Matemático de `VIN_SENS`:
 El circuito cuenta con un divisor resistivo de precisión:
@@ -189,6 +211,7 @@ Publicado con **QoS 1** ante cambios discretos de estado de la FSM o disparo de 
   - `drv`: Falla del driver de potencia TMC2209 (térmica o sobrecorriente).
   - `bat`: Batería baja / crítica (< 12.0 V).
   - `mains`: Pérdida de alimentación externa de cargador.
+* La oclusión se refleja hoy en el firmware mediante los eventos de estado (13 → 14 → 15).
 * `level`: Severidad clínica:
   - `1`: Baja prioridad / advertencia informativa.
   - `2`: Media prioridad (pausa y requiere atención del operador).
@@ -237,32 +260,36 @@ Enviado por el dashboard con **QoS 1**. Cada comando incluye un Correlation ID (
 
 ### A. Solicitud de Comando con Envoltorio JSON:
 ```json
-{"cid": 17, "cmd": "fsm_dispense,30000.0,500.0"}
+{"cid":17,"cmd":"fsm_dispense,30000.0,500.0"}
 ```
-*(Para compatibilidad con terminales manuales, se admiten también comandos en texto plano como `"stop_imm"`).*
+*(Para compatibilidad con terminales manuales, se admiten también comandos en texto plano como `stop_imm`; en ese caso no hay ACK).*
+
+> ⚠️ **Formato estricto:** el firmware parsea el envoltorio con `sscanf`, sin espacios después de `:` en `"cmd"`
+> ni después de `,`, y con `cid` antes que `cmd`. Con `{"cid": 17, "cmd": "stop"}` el comando **no se ejecuta**
+> (ni siquiera `stop`) y no se envía ACK. Publicar siempre JSON compacto.
 
 ### B. Acuse de Recibo (ACK): `bj/{device_id}/cmd/ack`
 ```json
-{"cid": 17, "result": "accepted"}
+{"cid":17,"result":"accepted"}
 ```
 o en caso de rechazo:
 ```json
-{"cid": 17, "result": "rejected", "reason": "invalid_state"}
+{"cid":17,"result":"rejected"}
 ```
 
 ### C. Catálogo de Comandos Admitidos:
 
 | Comando | Parámetros | Descripción |
 |---------|------------|-------------|
-| `stop` | Ninguno | Detención suave del motor |
+| `stop` | Ninguno | Parada inmediata (hoy idéntico a `stop_imm`) |
 | `stop_imm` | Ninguno | Parada de emergencia inmediata (invariante de seguridad) |
-| `fsm_home` | `[<vel_um_s>]` | Iniciar rutina de homing hacia origen |
-| `fsm_search` | `[<vel_um_s>]` | Buscar acople con émbolo de jeringa |
+| `fsm_home` | `<vel_um_s>` | Iniciar rutina de homing hacia origen |
+| `fsm_search` | `<vel_um_s>` | Buscar acople con émbolo de jeringa |
 | `fsm_dispense` | `<vol_um>,<vel_ums>` | Iniciar dispensado con volumen y velocidad |
 | `fsm_cont` | Ninguno | Continuar infusión |
-| `fsm_occ_rel` | Ninguno | Liberar oclusión y aliviar presión hidráulica |
+| `fsm_occ_rel` | Ninguno | Liberar oclusión (solo desde `ST_OCCLUSION_STOPPING`) |
 | `fsm_resume` | Ninguno | Reanudar infusión preservando el caudal programado tras oclusión |
-| `fsm_reset` | Ninguno | Restablecer acumuladores, limpiar fallas y volver a `ST_READY_AT_HOME` |
+| `fsm_reset` | Ninguno | Detener, limpiar fallas y volver a `ST_UNHOMED` (requiere homing; el simulador vuelve a `ST_READY_AT_HOME`) |
 | `fsm_calibrate` | `[<vel_move>,<vel_seek>]` | Iniciar calibración automática de longitud total |
 | `fsm_search_eot`| Ninguno | Búsqueda controlada de fin de carrera |
 | `config_thresholds` | `<v_syr>,<v_occ>,<v_rel>` | Configurar umbrales ADC de fuerza (V) |
@@ -272,6 +299,9 @@ o en caso de rechazo:
 | `config_mqtt` | `<ip>,<port>` | Configurar broker MQTT |
 | `config_save` | Ninguno | Persistir parámetros en memoria Flash |
 
+`fsm_home` y `fsm_search` sin velocidad devuelven `rejected`; con velocidad `0` usan el valor por defecto.
+El firmware usa el mismo parser para CLI y MQTT, por lo que también acepta por MQTT el resto de los comandos del README.
+
 ---
 
 ## 6. Presencia y Keepalive (`bj/{device_id}/status`)
@@ -280,12 +310,12 @@ Configurado con **Retain = true** y **QoS 1**.
 
 * **Online** (emitido al conectar exitosamente):
 ```json
-{"state": "online", "id": "bj-XXXXXXXX", "fw": "v1.0.0-eda"}
+{"state": "online", "id": "bj-XXXXXXXX", "fw": "v1.0.0"}
 ```
 
 * **Offline** (emitido automáticamente por el broker mediante Last Will and Testament al vencer el keepalive de 60 s):
 ```json
-{"state": "offline", "id": "bj-XXXXXXXX"}
+{"state": "offline"}
 ```
 
 ---

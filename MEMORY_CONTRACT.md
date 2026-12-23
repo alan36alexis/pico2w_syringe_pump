@@ -3,94 +3,86 @@
 Documento de referencia para el firmware (Pico 2W / RP2350).  
 Define el layout de la memoria flash, los datos persistentes y las reglas de acceso.
 
+**Última actualización:** 2026-12-23. Describe lo implementado; lo no implementado está marcado como tal.
+
 ---
 
 ## Mapa de memoria flash (RP2350 — 4 MB)
 
-```
-┌─────────────────────────────────────┬──────────┬────────────────────────────┐
-│ Región                              │ Tamaño   │ Dirección (FLASH_BASE=0x10000000) │
-├─────────────────────────────────────┼──────────┼────────────────────────────┤
-│ Código + datos (firmware)           │ Variable │ 0x10000000  → dinámico      │
-│ (gestionado por el linker)          │ ≤ 3.5 MB │                            │
-├─────────────────────────────────────┼──────────┼────────────────────────────┤
-│ [RESERVADO] LittleFS — Logger +     │ 256 KB   │ 0x103C0000 → 0x103FFFFF    │
-│ Perfiles de jeringa (futuro)        │ (64 sect)│                            │
-├─────────────────────────────────────┼──────────┼────────────────────────────┤
-│ SystemConfig (raw flash)            │ 4 KB     │ 0x103FF000 → 0x103FFFFF    │
-│ 1 sector de erase — ACTIVO HOY      │ 1 sector │ = PICO_FLASH_SIZE_BYTES    │
-│                                     │          │   - FLASH_SECTOR_SIZE      │
-└─────────────────────────────────────┴──────────┴────────────────────────────┘
-```
+| Región | Tamaño | Direcciones (XIP) | Estado |
+|---|---|---|---|
+| Código + datos (firmware) | Variable | `0x10000000` → dinámico | Gestionado por el linker |
+| LittleFS (logger + perfiles de jeringa) | 256 KB (64 sectores) | `0x103BF000` → `0x103FEFFF` | **Reservado, no implementado** |
+| `SystemConfig_t` (flash cruda) | 1 sector de 4 KB | `0x103FF000` → `0x103FFFFF` | Activo |
 
-### Constante de referencia en código
+El linker no tiene hoy ninguna reserva explícita para estas dos regiones finales.
 
 ```c
-// En config_manager.c
-#define CONFIG_FLASH_OFFSET  (PICO_FLASH_SIZE_BYTES - FLASH_SECTOR_SIZE)
-// Para Pico 2W (4 MB): 0x400000 - 0x1000 = 0x3FF000
-// Dirección física: XIP_BASE + CONFIG_FLASH_OFFSET = 0x10000000 + 0x3FF000 = 0x103FF000
+// src/config_manager.c
+#define CONFIG_FLASH_OFFSET   (PICO_FLASH_SIZE_BYTES - FLASH_SECTOR_SIZE)  // 0x3FF000 en Pico 2W
+#define CONFIG_MAGIC_WORD     0xA1B2C3D8
+#define CONFIG_FLASH_BUF_SIZE (4 * FLASH_PAGE_SIZE)                        // 1024 bytes programados
 ```
 
 ---
 
 ## Estructura de configuración — `SystemConfig_t`
 
-Definida en `src/config_manager.h`. Se reproduce aquí con semántica completa.
+Definida en `headers/config_manager.h`. **No** es `packed`. Tamaño: **860 bytes**
+(un `_Static_assert` exige que entre en `CONFIG_FLASH_BUF_SIZE`).
 
-```c
-#define CONFIG_MAGIC  0xA1B2C3D5U   // Cambia si el layout cambia (migración)
+| Offset | Campo | Tipo | Descripción |
+|---|---|---|---|
+| 0 | `magic` | `uint32_t` | `CONFIG_MAGIC_WORD` |
+| 4 | `wifi_ssid` | `char[32]` | Red Wi-Fi activa |
+| 36 | `wifi_pass` | `char[64]` | Contraseña activa |
+| 100 | `mqtt_ip` | `char[16]` | Broker MQTT activo |
+| 116 | `mqtt_port` | `uint16_t` | Puerto del broker activo |
+| 118 | `wifi_enabled` | `uint8_t` | 1 = habilitado, 0 = ahorro de batería |
+| 119 | `calibration_valid` | `uint8_t` | 1 = calibrado |
+| 120 | `calibrated_max_encoder_count` | `int32_t` | Cuentas de encoder de punta a punta |
+| 124 | `device_id` | `char[17]` | `bj-XXXXXXXX` |
+| 144 | `thresh_syringe_contact_v` | `float` | Umbral de contacto con el émbolo (V) |
+| 148 | `thresh_occlusion_v` | `float` | Umbral de oclusión (V) |
+| 152 | `thresh_occ_release_v` | `float` | Umbral de liberación de oclusión (V) |
+| 156 | `auto_antibolus_enabled` | `uint8_t` | 1 = automático, 0 = manual |
+| 157 | `wifi_profile_count` | `uint8_t` | Perfiles válidos (0..6) |
+| 158 | `_reserved` | `uint8_t[2]` | Alineación |
+| 160 | `wifi_profiles` | `WifiProfile_t[6]` | 116 bytes por perfil |
+| 856 | `crc` | `uint32_t` | Checksum (ver abajo) |
 
-typedef struct __attribute__((packed)) {
-    uint32_t magic;                          // [0x000] Validador de estructura
-    char     wifi_ssid[MAX_SSID_LEN];        // [0x004] SSID — max 32 chars + '\0'
-    char     wifi_pass[MAX_PASS_LEN];        // [0x024] Password — max 64 chars + '\0'
-    char     mqtt_ip[MAX_IP_LEN];            // [0x064] IP del broker — max 16 chars + '\0'
-    uint16_t mqtt_port;                      // [0x074] Puerto del broker (default: 1883)
-    uint8_t  wifi_enabled;                   // [0x076] 0=WiFi OFF, 1=WiFi ON
-    uint8_t  calibration_valid;              // [0x077] 0=no calibrado, 1=calibrado
-    int32_t  calibrated_max_encoder_count;   // [0x078] Counts encoder de punta a punta
-    char     device_id[17];                  // [0x07C] "bj-XXXXXXXX\0" (8 hex del UID RP2350)
-    // ── Futuras extensiones (v2+) ──────────────────────────────────────────
-    // uint8_t  touch_cal_valid;             // Calibración táctil (reservado)
-    // int16_t  touch_cal[6];                // Coeficientes calibración XPT2046
-    // uint8_t  occ_threshold_level;         // Nivel de oclusión 0-3 (reservado)
-    // uint8_t  _pad[N];                     // Padding para alineación
-    // ───────────────────────────────────────────────────────────────────────
-    uint32_t crc;                            // [0x08D] CRC32 de los campos anteriores
-} SystemConfig_t;
-```
+`WifiProfile_t`: `ssid[32]`, `pass[64]`, `mqtt_ip[16]`, `uint16_t mqtt_port`, `uint8_t valid`, `int8_t last_rssi`.
 
-**Tamaño:** ~145 bytes en el layout actual (bien dentro del sector de 4 KB).  
-**Padding:** El sector no usado queda en 0xFF (estado de flash erased). No se usa.
-
-### Valores por defecto (cuando magic inválido o CRC falla)
+### Valores por defecto (magic inválido o checksum incorrecto)
 
 | Campo | Default |
 |---|---|
-| `wifi_ssid` | `""` |
-| `wifi_pass` | `""` |
-| `mqtt_ip` | `"192.168.1.100"` |
-| `mqtt_port` | `1883` |
-| `wifi_enabled` | `0` (OFF) |
-| `calibration_valid` | `0` |
-| `calibrated_max_encoder_count` | `MAX_TRAVEL_ENCODER_COUNT` (system_config.h) |
-| `device_id` | Generado en runtime desde `pico_unique_board_id()` |
+| `wifi_enabled` | `1` |
+| `calibration_valid` / `calibrated_max_encoder_count` | `0` / `0` (en runtime se usa `MAX_TRAVEL_ENCODER_COUNT`) |
+| `thresh_syringe_contact_v` | `0.3` V |
+| `thresh_occlusion_v` | `0.5` V |
+| `thresh_occ_release_v` | `0.3` V |
+| `auto_antibolus_enabled` | `1` |
+| `wifi_profiles` | 2 perfiles de fábrica definidos en `headers/mqtt_client.h` |
+| Red y broker activos | Los del perfil 0 |
+| `device_id` | `bj-` + primeros 8 caracteres del ID único del chip |
+
+Si la configuración es válida pero no tiene ningún perfil, se cargan los 2 de fábrica y se guarda.
 
 ---
 
-## Algoritmo CRC
+## Checksum
+
+El campo se llama `crc`, pero **no es un CRC32**: es la suma de 32 bits de todos los bytes
+anteriores a él.
 
 ```c
-// CRC32 estándar (polinomio 0xEDB88320 — IEEE 802.3)
-// Se calcula sobre todos los campos EXCEPTO el campo crc en sí.
-// Implementación: crc32_compute(const uint8_t *data, size_t len)
-
-uint32_t crc_expected = crc32_compute(
-    (const uint8_t *)&g_sys_config,
-    offsetof(SystemConfig_t, crc)   // Bytes hasta crc, sin incluirlo
-);
+size_t len = sizeof(SystemConfig_t) - sizeof(uint32_t);
+for (size_t i = 0; i < len; i++) sum += p[i];
 ```
+
+Detecta menos errores que un CRC (por ejemplo, no detecta bytes permutados).
+Reemplazarlo por CRC32 está **pendiente** y requiere cambiar el magic.
 
 ---
 
@@ -98,101 +90,59 @@ uint32_t crc_expected = crc32_compute(
 
 ### ¿Cuándo se puede escribir?
 
-| Condición | ¿Permite escritura? | Razón |
-|---|---|---|
-| Motor detenido (`ST_READY_AT_HOME`, `ST_DISPENSE_COMPLETED`, etc.) | ✅ Sí | No hay restricción de tiempo real |
-| Motor en movimiento (cualquier estado que no sea detenido) | ❌ No | Flash write bloquea XIP → el Core 1 baremetal quedaría sin código |
-| Override explícito (`override_motor_check = true`) | ⚠️ Solo en init | Reservado para `config_manager_init()` al arranque |
+La regla es: **solo con el motor detenido**.
 
 ```c
-// API existente — respetar este contrato
+// return false si el motor está en movimiento (y no hay override); true en caso contrario
 bool config_manager_save(bool override_motor_check);
-//   return false si: motor corriendo, CRC error, flash error
-//   return true  si: guardado exitoso
 ```
 
-### Secuencia de escritura a flash (RP2350 multicore)
+Cómo se cumple hoy:
 
-El SDK de Pico requiere que flash write/erase ocurra con el Core 1 suspendido y con
-interrupciones deshabilitadas en Core 0. `config_manager.c` ya implementa esto:
-
-```
-1. Verificar que motor no esté en movimiento (via global_motor / FSM state)
-2. multicore_lockout_start_blocking()  ← suspende Core 1
-3. uint32_t ints = save_and_disable_interrupts()
-4. flash_range_erase(CONFIG_FLASH_OFFSET, FLASH_SECTOR_SIZE)
-5. flash_range_program(CONFIG_FLASH_OFFSET, buf, sizeof(buf))
-6. restore_interrupts(ints)
-7. multicore_lockout_end_blocking()    ← reanuda Core 1
-```
-
-**Tiempo de operación:** ~50 ms (erase 4KB + program 256 bytes aprox).  
-**Impacto en FreeRTOS:** Todas las tareas de Core 0 se suspenden durante el paso 3–6.  
-Los ticks de FreeRTOS se pierden — aceptable dado que ocurre en reposo.
-
----
-
-## Calibración del encoder — campo especial
-
-```c
-// Setter: llamado desde Core 1 via flag volatile, guardado por Core 0
-extern volatile bool g_calibration_dirty;
-
-// Flujo:
-// 1. Core 1 completa calibración → actualiza g_sys_config.calibrated_max_encoder_count
-//                                 → g_sys_config.calibration_valid = 1
-//                                 → g_calibration_dirty = true
-// 2. task_logger (Core 0) detecta g_calibration_dirty
-//    → llama config_manager_save(false)
-//    → limpia g_calibration_dirty
-```
-
----
-
-## Calibración táctil — extensión planificada (v2)
-
-Los coeficientes de calibración de la pantalla táctil (XPT2046) se almacenarán en
-`SystemConfig_t` como extensión v2 cuando el magic se actualice a `0xA1B2C3D6`.
-
-```c
-// Coeficientes de transformación afín (3-punto o 4-punto):
-// x_display = (A * x_raw + B * y_raw + C) / 4096
-// y_display = (D * x_raw + E * y_raw + F) / 4096
-int16_t touch_cal[6];     // A, B, C, D, E, F
-uint8_t touch_cal_valid;  // 0=sin calibrar, 1=calibrado
-```
-
-**Regla de migración:** Si al leer flash el magic es `0xA1B2C3D5` (v1), los campos de
-calibración táctil se inicializan con defaults hardcodeados hasta que el usuario realice
-la calibración.
-
----
-
-## LittleFS — Plan de integración futura
-
-El sector de 256 KB reservado en `0x103C0000` está pensado para LittleFS.  
-**No implementado en v1.** Cuando se implemente:
-
-| Sistema de archivos | Contenido | Tamaño estimado |
+| Llamador | `override_motor_check` | Protección |
 |---|---|---|
-| LittleFS | `/log/` — Registros de infusión | 200 KB |
-| LittleFS | `/syr/` — Perfiles de jeringas personalizadas | 16 KB |
-| LittleFS | `/cfg/` — Configuración extendida (si supera SystemConfig_t) | 4 KB |
-| LittleFS | Metadatos y wear leveling LittleFS | Interno |
+| `config_save` y alta/baja de perfiles Wi-Fi | `false` | `config_manager_save` consulta `tmc2209_is_moving()` |
+| Calibración (`event_broker.c`) | `true` | El broker espera un estado FSM sin movimiento |
+| `config_manager_init()` (arranque) | `true` | El motor aún no se movió |
 
-**Prerrequisito para habilitar LittleFS:** Asegurarse de que el linker script
-(`memmap_default.ld` del SDK de Pico) o un script custom deje los 256 KB finales
-libres del binario. Verificar con `objdump -h firmware.elf`.
+El comando `config_save` responde `accepted` aunque el guardado se rechace por motor en movimiento.
+
+### Secuencia de escritura (RP2350 multicore)
+
+```
+1. Verificar que el motor no esté en movimiento
+2. multicore_lockout_start_blocking()   ← suspende Core 1
+3. save_and_disable_interrupts()
+4. flash_range_erase(CONFIG_FLASH_OFFSET, FLASH_SECTOR_SIZE)
+5. flash_range_program(CONFIG_FLASH_OFFSET, buf, CONFIG_FLASH_BUF_SIZE)
+6. restore_interrupts()
+7. multicore_lockout_end_blocking()     ← reanuda Core 1
+```
 
 ---
 
-## Syringe database — Plan futuro
+## Calibración del encoder
 
-La lista de jeringas (marca, diámetro interno, volumen máximo) se almacenará en
-LittleFS como un archivo binario de registros `SyringeProfile_t` (ya definida en
-`syringe_pump_api.h`).
+1. Core 1 completa la calibración → actualiza `g_sys_config.calibrated_max_encoder_count`,
+   `calibration_valid = 1` y `g_calibration_dirty = true`.
+2. `task_event_broker` (Core 0) espera a que la FSM esté sin movimiento, llama a
+   `config_manager_save(true)` y emite `EV_SYS_CALIBRATION_SAVED`.
+3. Al arrancar, `task_init` publica el valor persistido en `calibration_max_encoder_count`.
 
-En v1, la base de datos de jeringas está hardcodeada en flash como array `const`.
+---
+
+## No implementado
+
+### Calibración táctil
+Los límites crudos del touch están fijos en `src/touch_driver.c` (`RAW_X_MIN`, etc.).
+Persistirlos implica agregar campos a `SystemConfig_t` y cambiar el magic.
+
+### LittleFS
+Reservado para registros de infusión, perfiles de jeringa y configuración extendida.
+Antes de habilitarlo hay que asegurar con el linker que el binario no alcance esa región.
+
+### Base de datos de jeringas
+`SyringeProfile_t` está definida en `headers/syringe_pump_api.h`; no hay persistencia.
 
 ---
 
@@ -200,9 +150,9 @@ En v1, la base de datos de jeringas está hardcodeada en flash como array `const
 
 | Campo | Valor |
 |---|---|
-| SystemConfig magic | `0xA1B2C3D5` (v1) |
+| SystemConfig magic | `0xA1B2C3D8` |
 | Flash target | RP2350 — 4 MB (Pico 2W) |
-| CRC | CRC32 IEEE 802.3 |
-| LittleFS | No implementado (reservado) |
-| Logger persistente | No implementado (reservado) |
-| Esquema | v1 |
+| Integridad | Suma de bytes de 32 bits (no CRC32) |
+| Migración entre versiones | No hay: un magic distinto restaura los valores por defecto |
+
+> Al cambiar el layout de `SystemConfig_t` hay que cambiar `CONFIG_MAGIC_WORD` y actualizar este documento.

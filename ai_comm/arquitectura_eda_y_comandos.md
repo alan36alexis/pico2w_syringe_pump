@@ -1,5 +1,9 @@
 # Arquitectura EDA y Pipeline de Comandos en pico2w_syringe_pump
 
+> **Revisado el 2026-12-23.** Los catálogos de la sección 3 incluyen eventos definidos que **todavía no se emiten**:
+> `EV_ACT_PRESSURE(_OCC)`, `EV_ACT_SYRINGE_DET`, `EV_ALARM_OCCLUSION`, `EV_ALARM_EOT`, `EV_APP_SESSION_*` y `EV_PWR_*`.
+> La presión se deriva de `EV_HW_CORE1_STATUS`.
+
 Este documento recopila la explicación detallada sobre cómo está implementada la **Arquitectura Dirigida por Eventos (EDA)** en el firmware de la bomba jeringa, el funcionamiento del pipeline de comandos agnóstico hacia la FSM y la guía paso a paso para extender el sistema con nuevas interfaces (emisión de comandos y consumo de eventos).
 
 ---
@@ -7,7 +11,7 @@ Este documento recopila la explicación detallada sobre cómo está implementada
 ## 1. Visión General y Filosofía de Diseño
 
 El sistema opera sobre una **Raspberry Pi Pico 2W (RP2350)** con una arquitectura asimétrica dual-core:
-* **Core 1 (Baremetal):** Control en tiempo real estricto a nivel de microsegundos (generación de pulsos PAP por PIO/DMA, lectura del sensor de presión Honeywell por SPI, encoder de cuadratura por PIO, detección de oclusión y fin de carrera).
+* **Core 1 (Baremetal):** Control en tiempo real estricto a nivel de microsegundos (generación de pulsos PAP por PIO/DMA, muestreo por ADC de los sensores de fuerza y burbuja, encoder de cuadratura por PIO, detección de oclusión y fin de carrera).
 * **Core 0 (FreeRTOS):** Conectividad IP (WiFi y MQTT con lwIP), interfaz gráfica TFT táctil (LVGL), consola serial CLI, persistencia en memoria Flash y monitoreo del sistema.
 
 ### ¿Por qué EDA en este proyecto?
@@ -64,7 +68,8 @@ Corre en Core 0 con la prioridad más alta (Prioridad 4):
   - `EV_APP_FSM_STATE`: Transiciones de estado (ej: de `ST_UNHOMED` a `ST_HOMING`, `ST_DISPENSING`).
   - `EV_APP_CALIBRATION`: Resultado y conteo de pasos al completar calibración.
 * **Sensores de Proceso y Actuadores (`core1_main.c`):**
-  - `EV_ACT_PRESSURE` / `EV_ACT_PRESSURE_OCC`: Lecturas periódicas de presión Honeywell SPI o superación del umbral de oclusión.
+  - `EV_ACT_PRESSURE` / `EV_ACT_PRESSURE_OCC`: Presión / umbral de oclusión *(definidos, sin emisor)*.
+  - `EV_HW_CORE1_STATUS`: estado de hardware a 2 Hz (ADC, LSW, motor).
   - `EV_ACT_LSW_END`: Activación del switch de fin de carrera.
   - `EV_ACT_SYRINGE_DET`: Jeringa detectada o retirada.
 * **Cinemática y Encoder PIO:**
@@ -105,7 +110,7 @@ Corre en Core 0 con la prioridad más alta (Prioridad 4):
    - Rol: Mantiene un snapshot del estado (`MqttSnapshot_t`).
    - Publicación multi-rate:
      - Inmediata con QoS 1 para transiciones FSM (`bj/{id}/event`).
-     - Cada 500 ms: `bj/{id}/telemetry/sensors` (presión).
+     - Cada 500 ms: `bj/{id}/telemetry/sensors` (presión) y `bj/{id}/telemetry/realtime` (hardware).
      - Cada 1000 ms: `bj/{id}/telemetry/motion` (encoder, posición mm, velocidad).
      - Cada 2000 ms: `bj/{id}/telemetry/session` (volúmenes, tasa).
 3. **`HMI Consumer` (`src/hmi_consumer.c` — Tarea `HmiCons`):**
