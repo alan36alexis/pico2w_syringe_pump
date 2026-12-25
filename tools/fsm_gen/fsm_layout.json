@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "states": {
+    "ST_UNHOMED": {"x": 30, "y": 150, "line": "ref"},
+    "ST_HOMING": {"x": 345, "y": 150, "line": "ref"},
+    "ST_RELEASING_LSW_START": {"x": 1005, "y": 150, "line": "ref"},
+    "ST_READY_AT_HOME": {"x": 1380, "y": 150, "line": "ref"},
+    "ST_SEARCHING_SYRINGE": {"x": 1380, "y": 495, "line": "inf"},
+    "ST_SYRINGE_ENGAGED": {"x": 1005, "y": 495, "line": "inf"},
+    "ST_DISPENSING": {"x": 675, "y": 495, "line": "inf"},
+    "ST_DISPENSE_COMPLETED": {"x": 345, "y": 495, "line": "inf"},
+    "ST_SET_NEW_DISPENSE": {"x": 30, "y": 495, "line": "inf"},
+    "ST_SEARCHING_EOT": {"x": 30, "y": 735, "line": "end"},
+    "ST_RELEASING_LSW_END": {"x": 675, "y": 960, "line": "end", "stub": "bottom"},
+    "ST_END_OF_TRAVEL": {"x": 1005, "y": 960, "line": "end"},
+    "ST_FAULT": {"x": 1380, "y": 960, "line": "flt", "stub": "bottom"},
+    "ST_OCCLUSION_STOPPING": {"x": 1005, "y": 735, "line": "occ"},
+    "ST_OCCLUSION_RELEASE": {"x": 675, "y": 735, "line": "occ"},
+    "ST_OCCLUSION_PAUSED": {"x": 345, "y": 735, "line": "occ"},
+    "ST_MANUAL_OVERRIDE": {"x": 1380, "y": 735, "line": "man"},
+    "ST_CALIB_SEEK_START": {"x": 345, "y": 315, "line": "cal"},
+    "ST_CALIB_SEEK_END": {"x": 1005, "y": 315, "line": "cal"},
+    "ST_BRAKING_LSW_START": {"x": 675, "y": 150, "line": "ref"},
+    "ST_BRAKING_LSW_END": {"x": 345, "y": 960, "line": "end", "stub": "bottom"}
+  },
+  "draw": {
+    "ST_DISPENSE_COMPLETED + EV_CMD_HOME -> ST_HOMING": "text",
+    "ST_END_OF_TRAVEL + EV_CMD_HOME -> ST_HOMING": "text",
+    "ST_HOMING + iEV_LSW_START_HIT -> ST_BRAKING_LSW_START": "line",
+    "ST_CALIB_SEEK_START + iEV_LSW_START_HIT -> ST_BRAKING_LSW_START": "line",
+    "ST_SEARCHING_EOT + iEV_LSW_END_HIT -> ST_BRAKING_LSW_END": "line",
+    "ST_CALIB_SEEK_END + iEV_LSW_END_HIT -> ST_BRAKING_LSW_END": "line"
+  }
+}

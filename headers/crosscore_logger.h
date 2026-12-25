@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "core1_main.h"
+#include "system_events.h"
 
 // Log Filter Configuration
 typedef struct {
@@ -121,5 +122,7 @@ void logger_send_speed_warning(float expected_ums, float actual_ums);
 void logger_send_correction_applied(float correction_um);
 void logger_send_motor_progress(float pct, float position_mm);
 void logger_send_fsm_state(Core1State_t state);
+// severity: 1=LOW, 2=MEDIUM, 3=HIGH (IEC 60601-1-8)
+void logger_send_alarm(SystemEventID_t id, uint8_t severity, Core1State_t state, float param);
 
 #endif // CROSSCORE_LOGGER_H

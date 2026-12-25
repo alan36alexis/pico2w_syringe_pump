@@ -172,3 +172,13 @@ void logger_send_fsm_state(Core1State_t state) {
     CORE1_EMIT(EV_APP_FSM_STATE, fsm, dto);
     s_prev_fsm_state = state;
 }
+
+void logger_send_alarm(SystemEventID_t id, uint8_t severity, Core1State_t state, float param) {
+    DtoAlarm_t dto = {
+        .alarm_id  = id,
+        .severity  = severity,
+        .fsm_state = (uint16_t)state,
+        .param_f   = param
+    };
+    CORE1_EMIT(id, alarm, dto);
+}

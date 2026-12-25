@@ -2,3 +2,7 @@
 *.o
 test_audit
 test_golden
+test_dispatch
+test_detect
+test_sim
+core1_live

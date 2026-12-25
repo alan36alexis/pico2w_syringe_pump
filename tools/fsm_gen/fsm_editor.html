@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>Editor de la FSM, Core 1</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#101216,#f2f3f5);--mut:light-dark(#555b66,#a8afbb);--rule:light-dark(#d9dce1,#303640);--card:light-dark(#fff,#181c23);--dot:light-dark(#e6e8ec,#1d222a);
+--ref:light-dark(#0a5cff,#5b93ff);--cal:light-dark(#b87700,#ffb400);--inf:light-dark(#008f50,#1fc274);--occ:light-dark(#8a2be2,#b983ff);--end:light-dark(#0089a8,#2fc3e3);--flt:light-dark(#d81e17,#ff625c);--man:light-dark(#101216,#f2f3f5);
+--cond:"Roboto Condensed","Arial Narrow","Liberation Sans Narrow","DejaVu Sans Condensed",sans-serif}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Figtree,system-ui,sans-serif;display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) 400px}
+.ref{--c:var(--ref)}.cal{--c:var(--cal)}.inf{--c:var(--inf)}.occ{--c:var(--occ)}.end{--c:var(--end)}.flt{--c:var(--flt)}.man{--c:var(--man)}
+button,select,input,textarea{font:inherit;color:inherit;background:var(--bg);border:1.5px solid var(--mut);border-radius:7px;min-height:36px;padding:5px 10px;max-width:100%}
+button{font-weight:600;cursor:pointer}button:hover:not(:disabled){border-color:var(--ink)}button:disabled{opacity:.4;cursor:default}
+button.main{background:var(--ink);color:var(--bg);border-color:var(--ink)}button.del{color:var(--flt);border-color:var(--flt)}
+button.link{border:0;padding:0;min-height:0;background:none;text-align:start;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+:focus-visible{outline:3px solid var(--ref);outline-offset:1px}
+#top{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--rule)}
+#top h1{font-size:19px;font-weight:800;margin:0 10px 0 0}#top .sp{flex:1}#top .grp{display:flex;gap:4px}
+#stat{font-size:14px;color:var(--mut)}
+#cv{overflow:auto;position:relative;background-image:radial-gradient(var(--dot) 1.2px,transparent 1.2px);background-size:30px 30px}
+#cv svg{display:block;touch-action:pan-x pan-y}
+#side{border-left:1px solid var(--rule);display:flex;flex-direction:column;min-height:0}
+#tabs{display:flex;border-bottom:1px solid var(--rule)}#tabs button{flex:1;border:0;border-bottom:3px solid transparent;border-radius:0;padding:10px 4px;font-size:14px;color:var(--mut);background:none}
+#tabs button[aria-selected=true]{color:var(--ink);border-color:var(--ink)}#tabs .err{color:var(--flt)}
+#pane{overflow:auto;padding:16px 16px 40px;flex:1}
+#pane h2{font:700 22px/1.15 var(--cond);margin:0 0 2px;overflow-wrap:anywhere}#pane h3,.rev h3{font-size:15px;font-weight:800;margin:22px 0 6px}
+p{margin:0 0 10px}.mut{color:var(--mut)}small{font-size:13px}
+.f{display:block;margin:12px 0 0}.f>span{display:block;font-size:13px;color:var(--mut);margin-bottom:3px}.f>input,.f>select,.f>textarea{width:100%}.f textarea{min-height:58px;resize:vertical}.f>small{display:block;color:var(--mut);margin-top:4px}
+code,.nm{font:600 .96em var(--cond);overflow-wrap:anywhere}
+ul.l{list-style:none;margin:0;padding:0}ul.l>li{border-top:1px solid var(--rule);padding:8px 0;display:flex;gap:8px;align-items:start}ul.l>li>.g{flex:1}ul.l>li:last-child{border-bottom:1px solid var(--rule)}
+ul.l .link{display:block;text-decoration:none}ul.l .link:hover{text-decoration:underline}ul.l .ico{min-height:28px;min-width:30px;padding:0 6px}
+.to{color:var(--c)}.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.err-t{color:var(--flt)}.box{border:1.5px solid var(--c,var(--rule));border-radius:8px;padding:9px 11px;margin:10px 0;font-size:14px;overflow-wrap:anywhere}
+.key{display:grid;grid-template-columns:auto 1fr;gap:5px 12px;font-size:14px;margin:0}.key dt{font-weight:600}.key dd{margin:0;color:var(--mut)}
+.sw{display:inline-block;width:22px;height:5px;border-radius:3px;background:var(--c);vertical-align:middle}
+svg text{font-family:var(--cond);fill:var(--ink)}
+.mk{fill:var(--c)}.ln{fill:none;stroke:var(--c);stroke-width:4}.halo{fill:none;stroke:var(--bg);stroke-width:12}.hit{fill:none;stroke:transparent;stroke-width:18}
+.dash .ln{stroke-dasharray:6 5}.ring{fill:var(--bg);stroke:var(--c);stroke-width:4}.dot{fill:var(--c)}
+.lb{font-size:14px;font-weight:600;paint-order:stroke;stroke:var(--bg);stroke-width:4px}.gd{font-weight:400;fill:var(--mut)!important}
+.e,.el{cursor:pointer}.e.sel .ln{stroke-width:7}.el .sel{text-decoration:underline;font-weight:800}
+.n{cursor:grab}.n rect.b{fill:var(--card);stroke:var(--c);stroke-width:3}.n .t{font-size:16.5px;font-weight:700}.n .ds{font-size:14px;fill:var(--mut)!important}
+.n.flt rect.b{fill:var(--flt)}.n.flt .t,.n.flt .ds,.n.flt .ch text{fill:light-dark(#fff,#1a0504)!important}.n.sel rect.b{stroke-width:6}.n:focus-visible{outline:none}.n:focus-visible rect.b{stroke-width:6}
+.n.bad rect.b{stroke:var(--flt);stroke-dasharray:9 5}.n.new .t{font-style:italic}.n.drag{cursor:grabbing;opacity:.8}.n.over rect.b{stroke-width:8}
+.ch{cursor:pointer}.ch line{stroke:var(--rule)}.ch text{font-size:13px}.ch .x{font-weight:700;fill:var(--c)}.ch.sel text{text-decoration:underline;font-weight:800}.ch rect{fill:transparent}.n.flt .ch line{stroke:currentColor;opacity:.4}
+.plug{opacity:0;cursor:crosshair}.n:hover .plug,.n.sel .plug,.n:focus-visible .plug{opacity:1}.plug circle{fill:var(--card);stroke:var(--c);stroke-width:3}.plug path{stroke:var(--c);stroke-width:3}
+@media(hover:none){.plug{opacity:1}}
+#wire{fill:none;stroke:var(--ink);stroke-width:3;stroke-dasharray:7 5;pointer-events:none}
+svg.on .e,svg.on .el,svg.on .n{opacity:.18}svg.on .hi{opacity:1}
+dialog{border:2px solid var(--ink);border-radius:12px;background:var(--bg);color:var(--ink);padding:0;width:min(1000px,calc(100vw - 32px));max-height:calc(100dvh - 32px)}dialog::backdrop{background:#0008}
+dialog>form,.rev{padding:20px 22px;display:block}dialog h2{font-size:24px;font-weight:800;margin:0 0 8px}dialog.sm{width:min(480px,calc(100vw - 32px))}
+.rev{display:flex;flex-direction:column;max-height:calc(100dvh - 36px)}#rb{overflow:auto;flex:1}#rf{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding-top:14px;border-top:1px solid var(--rule)}#rf p{flex:1;min-width:200px;margin:0;font-size:14px}
+pre{font:12.5px/1.5 ui-monospace,"DejaVu Sans Mono",monospace;margin:6px 0 0;overflow:auto;border:1px solid var(--rule);border-radius:8px;padding:8px 0;max-height:360px}pre div{padding:0 10px;white-space:pre;width:max-content;min-width:100%}
+.add{background:light-dark(#e2f6ea,#0f3521)}.rem{background:light-dark(#fde8e6,#431613)}.hunk{color:var(--mut)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}.box .f{margin-top:8px}.box .acts{margin-top:10px}.hd{display:flex;gap:8px;align-items:center}.hd b{flex:1}.hd .ico{min-height:28px;min-width:30px;padding:0 6px}
+details{margin:8px 0}summary{cursor:pointer;font-weight:600}ul.p{margin:0;padding-left:20px}ul.p li{margin-bottom:4px;overflow-wrap:anywhere}
+#toast{position:fixed;left:16px;bottom:16px;background:var(--ink);color:var(--bg);border-radius:9px;padding:10px 14px;display:flex;gap:14px;align-items:center;max-width:min(620px,calc(100vw - 32px));z-index:5}#toast button{background:none;color:inherit;border-color:currentColor}
+.n.cur rect.b{stroke-width:7;fill:color-mix(in srgb,var(--c) 24%,var(--card))}.n.flt.cur rect.b{fill:var(--flt);stroke:var(--ink)}.e.now .ln{stroke-width:8}.ch.now rect{fill:color-mix(in srgb,var(--c) 26%,transparent)}.el .now{font-weight:800;text-decoration:underline}svg.on .cur,svg.on .now{opacity:1}
+#bP[aria-pressed=true]{background:var(--inf);border-color:var(--inf);color:var(--bg)}
+.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0}.bar .clk{margin-left:auto;font:700 18px var(--cond);font-variant-numeric:tabular-nums}
+.cmds{display:flex;flex-wrap:wrap;gap:6px}.cmds button{font-size:14px;padding:4px 10px}
+.val{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 12px;margin:8px 0 0}.val div{font-size:13px;color:var(--mut)}.val b{display:block;font:700 17px var(--cond);color:var(--ink);font-variant-numeric:tabular-nums}
+.ck{display:flex;gap:8px;align-items:center;padding:4px 0}.ck input{min-height:0;width:18px;height:18px;margin:0;flex:none}
+#sT{display:block;width:100%;height:auto;margin-top:6px}#sT .rail{stroke:var(--mut);stroke-width:2}#sT .sy{fill:color-mix(in srgb,var(--inf) 30%,var(--bg));stroke:var(--inf);stroke-width:1.5}#sT .car{fill:var(--ink)}#sT .lim{stroke:var(--mut);stroke-width:4}#sT .lim.on{stroke:var(--flt)}#sT text{font-size:12px;fill:var(--mut)}
+#sL{list-style:none;margin:6px 0 0;padding:0;font-size:14px;border:1px solid var(--rule);border-radius:8px;max-height:330px;overflow:auto}#sL li{display:flex;gap:9px;padding:5px 10px;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}#sL li:last-child{border:0}#sL time{color:var(--mut);font:13px var(--cond);font-variant-numeric:tabular-nums;flex:none;width:52px;text-align:end;padding-top:1px}#sL .lg{color:var(--mut);font-size:13px}#sL .bad{color:var(--flt)}
+@media(max-width:900px){html,body{height:auto}body{display:block}#cv{height:62dvh}#side{border:0;border-top:1px solid var(--rule)}}
+</style></head><body>
+<div id="top"><h1>Editor de la FSM</h1>
+<div class="grp"><button id="bS" type="button">+ Estado</button><button id="bT" type="button">+ Transición</button><button id="bE" type="button">+ Evento</button></div>
+<div class="grp"><button id="bU" type="button" title="Ctrl+Z">Deshacer</button><button id="bR" type="button" title="Ctrl+Y">Rehacer</button></div>
+<div class="grp"><button id="zO" type="button" aria-label="Alejar">−</button><button id="zF" type="button">Ver entero</button><button id="zI" type="button" aria-label="Acercar">+</button></div>
+<span class="sp"></span><span id="stat" role="status"></span><button id="bP" type="button" aria-pressed="false">Simular</button><button id="bA" type="button" class="main">Revisar y aplicar</button></div>
+<div id="cv" tabindex="-1"></div>
+<div id="side"><div id="tabs" role="tablist"></div><div id="pane" role="tabpanel"></div></div>
+<div id="toast" role="status" hidden></div>
+<dialog id="dlg" class="sm"></dialog>
+<dialog id="rev"><div class="rev"><h2>Revisar y aplicar</h2><div id="rb"></div><div id="rf"></div></div></dialog>
+<script>
+'use strict';
+const TOKEN='@@TOKEN@@',$=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';'),short=s=>s.replace(/^(ST_|EV_|iEV_)/,'');
+const LINES={ref:'Referencia y origen',cal:'Calibración',inf:'Infusión',occ:'Oclusión',end:'Fin de recorrido',flt:'Falla',man:'Otros'};
+const W=210,G=15,FIXED=['ST_UNHOMED','ST_FAULT'];
+const api=async(p,b)=>{let r;try{r=await fetch('/api/'+p,{method:'POST',headers:{'X-Token':TOKEN,'Content-Type':'application/json'},body:JSON.stringify(b||{})})}
+ catch{throw Error('El editor no responde. Fijate si fsm_editor.py sigue abierto en la terminal.')}
+ const j=await r.json();if(!r.ok)throw Error(j.error||'Error '+r.status);return j};
+
+/* ---------- datos ---------- */
+let S=null,base=null,info=null,undo=[],redo=[],sel=null,tab='sel',zoom=1,issues={errors:[],warnings:[]},baseWarn=new Set(),checkN=0,uid=1,pos={};
+const clone=o=>JSON.parse(JSON.stringify(o));
+const tag=m=>{for(const r of[...m.global,...m.transitions])r._k??=uid++;return m};
+const plain=m=>{m=clone(m);for(const r of[...m.global,...m.transitions]){delete r._k;if(!r.guard)delete r.guard;if(!r.comment)delete r.comment}return m};
+const st=n=>S.model.states.find(s=>s.name===n),ev=n=>S.model.events.find(e=>e.name===n),act=n=>S.model.actions.find(a=>a.name===n),gd=n=>S.model.guards.find(g=>g.name===n);
+const rowsAll=()=>[...S.model.global,...S.model.transitions],rowBy=k=>rowsAll().find(r=>r._k===k);
+const baseHas=(kind,n)=>base.model[kind].some(x=>x.name===n);
+/* Sentido en que queda el motor: fwd, rev, brake (el que traía) o nada. Igual que action_moves() en fsm_gen.py */
+const movesOf=a=>{if(!a?.steps)return a?.moves;for(const s of a.steps){if(s.do==='move')return s.mm>0?'fwd':'rev';const b=info.catalog.blocks[s.do];if(b?.moves)return b.moves}};
+const num=v=>String(v).replace('.',','),dets=n=>S.model.detectors.filter(d=>d.event===n);
+const thrText=d=>{const c=info.catalog,u=c.sensors[d.sensor].unit,t=c.thresholds[d.threshold];return t?(t.default==null?t.name.toLowerCase():`${num(t.default)} ${u}`):`${num(d.threshold)} ${u}`};
+const detText=d=>`${info.catalog.sensors[d.sensor].name.toLowerCase()} ${d.op} ${thrText(d)}`;
+const condText=n=>dets(n).map(detText).join(' o ');
+const canDetect=n=>/^iEV_/.test(n)&&!info.catalog.handEmitted.includes(n);
+const isProt=r=>!r.from&&info.protected.some(p=>p[0]===r.event&&p[1]===r.to&&p[2]===r.action&&p[3]===(r.guard||''));
+const rowKey=r=>`${r.from||'*'} + ${r.event}${r.guard?` [${r.guard}]`:''} -> ${r.to}`;
+const rowText=r=>`${r.from?short(r.from):'Cualquiera'} + ${short(r.event)}${r.guard?` (${gd(r.guard)?.desc||r.guard})`:''} → ${short(r.to)}`;
+const colorOf=n=>S.layout.states[n]?.line||'man';
+
+/* Finales de carrera: son reglas globales, pero se muestran en cada estado que mueve el motor */
+const lswRows=()=>S.model.global.filter(r=>/^iEV_LSW_(START|END)_HIT$/.test(r.event));
+const derived=()=>{const g=lswRows(),hit={},own=new Set(g.map(r=>r.to));for(const r of g)if(r.guard==='guard_motor_moving')hit[r.event]=r.to;
+ const dirs={};for(const s of S.model.states)dirs[s.name]=new Set(s.external_entry?['fwd','rev']:[]);
+ const brakes=[];for(const r of S.model.transitions){const m=movesOf(act(r.action));if(m==='brake')brakes.push(r);else if(m&&dirs[r.to])dirs[r.to].add(m)}
+ for(let i=0;i<brakes.length;i++)for(const r of brakes)for(const d of dirs[r.from]||[])dirs[r.to]?.add(d);
+ const out=[];for(const s of S.model.states){if(own.has(s.name)||s.name==='ST_FAULT')continue;
+  for(const[d,e]of[['fwd','iEV_LSW_END_HIT'],['rev','iEV_LSW_START_HIT']])if(dirs[s.name].has(d)&&hit[e])out.push({from:s.name,event:e,to:hit[e],_d:g.find(r=>r.event===e&&r.guard==='guard_motor_moving')._k})}
+ return out};
+const drawMode=r=>S.layout.draw[rowKey(r)]||(r._d||r.to===r.from||FIXED.includes(r.to)?'text':'line');
+
+function commit(fn,note){undo.push(JSON.stringify(S));if(undo.length>200)undo.shift();redo=[];fn();tag(S.model);refresh();queueCheck();if(note)toast(note,true)}
+const alive=x=>x.s?st(x.s):x.e?ev(x.e):x.a?act(x.a):rowBy(x.r);
+function step(a,b){if(!a.length)return;b.push(JSON.stringify(S));S=JSON.parse(a.pop());if(sel&&!alive(sel))sel=null;$('toast').hidden=true;refresh();queueCheck()}
+let ct;function queueCheck(){clearTimeout(ct);ct=setTimeout(async()=>{const n=++checkN;try{const r=await api('check',{model:plain(S.model)});if(n===checkN){issues=r;refresh(true)}}catch(e){toast(e.message)}},250)}
+let tt;function toast(t,un){const e=$('toast');e.innerHTML=`<span>${esc(t)}</span>${un?'<button type="button">Deshacer</button>':''}`;e.hidden=false;if(un)e.querySelector('button').onclick=()=>step(undo,redo);clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,un?7000:9000)}
+
+/* ---------- cambios contra lo que hay en disco ---------- */
+function changes(){const out=[],B=base.model,M=plain(S.model);
+ for(const[k,one]of[['states','Estado'],['events','Evento']]){
+  for(const x of M[k]){const o=B[k].find(y=>y.name===x.name);if(!o)out.push(['+',`${one} ${short(x.name)}`]);else if(JSON.stringify(o)!==JSON.stringify(x))out.push(['~',`${one} ${short(x.name)}: descripción`])}
+  for(const o of B[k])if(!M[k].some(x=>x.name===o.name))out.push(['−',`${one} ${short(o.name)}`])}
+ for(const e of M.events){const t=m=>JSON.stringify(m.detectors.filter(d=>d.event===e.name));if(t(B)!==t(M))out.push(['~',`Detección de ${short(e.name)}: ${condText(e.name)||'ninguna'}`])}
+ for(const a of M.actions){const o=B.actions.find(y=>y.name===a.name);if(!o)out.push(['+',`Acción ${a.name}: ${stepsText(a)}`]);else if(JSON.stringify(o)!==JSON.stringify(a))out.push(['~',`Acción ${a.name}: ${a.steps?stepsText(a):'descripción'}`])}
+ for(const o of B.actions)if(!M.actions.some(a=>a.name===o.name))out.push(['−',`Acción ${o.name}`]);
+ const id=r=>rowKey(r),bs=[...B.global,...B.transitions],ms=[...M.global,...M.transitions],left=new Map(bs.map(r=>[id(r),r]));
+ for(const r of ms){const o=left.get(id(r));if(!o)out.push(['+',`Transición ${rowText(r)}`]);else{left.delete(id(r));if(o.action!==r.action)out.push(['~',`Transición ${rowText(r)}: acción ${o.action} → ${r.action}`]);else if((o.comment||'')!==(r.comment||''))out.push(['~',`Transición ${rowText(r)}: comentario`])}}
+ for(const r of left.values())out.push(['−',`Transición ${rowText(r)}`]);
+ if(!out.length&&JSON.stringify(B)!==JSON.stringify(M))out.push(['~','Orden de evaluación']);
+ if(JSON.stringify(base.layout)!==JSON.stringify(S.layout))out.push(['~','Aspecto del diagrama']);
+ return out}
+
+const stepText=s=>{const b=info.catalog.blocks[s.do];if(s.do==='move')return`${s.mm>0?'avanzar':'retroceder'} ${num(Math.abs(s.mm))} mm a ${num(s.um_s)} µm/s`;if(s.do==='alarm')return`alarma ${info.catalog.alarms[s.alarm]?.name.toLowerCase()}, prioridad ${['','baja','media','alta'][s.severity]}`;return b.name[0].toLowerCase()+b.name.slice(1)};
+const stepsText=a=>a.steps.map(stepText).join('; ')||'sin bloques';
+
+/* ---------- geometría ---------- */
+const snap=v=>Math.round(v/G)*G;
+function measure(){pos={};const der=derived(),rows=[...S.model.transitions,...der];
+ for(const s of S.model.states){const l=S.layout.states[s.name];const chips=rows.filter(r=>r.from===s.name&&drawMode(r)==='text');
+  pos[s.name]={x:l.x,y:l.y,w:W,h:60+Math.ceil(21*chips.length/G)*G,chips}}
+ return rows.filter(r=>drawMode(r)==='line')}
+const hits=(a,b,p=0)=>a.x<b.x+b.w+p&&a.x+a.w>b.x-p&&a.y<b.y+b.h+p&&a.y+a.h>b.y-p;
+function freeSpot(x,y,h=90,skip){x=snap(x);y=snap(y);for(let r=0;r<60;r++)for(let i=-r;i<=r;i++)for(let j=-r;j<=r;j++){if(Math.max(Math.abs(i),Math.abs(j))!==r)continue;const b={x:x+i*60,y:y+j*60,w:W,h};if(b.x<30||b.y<30)continue;if(!Object.entries(pos).some(([n,p])=>n!==skip&&hits(b,p,45))&&!geo?.sts.some(q=>hits(b,{x:q.x-90,y:q.s<0?q.y-100:q.y,w:180,h:100},45)))return b}return{x,y}}
+function place(){for(const s of S.model.states)if(!S.layout.states[s.name]){measureSafe();const b=freeSpot(60,1200);S.layout.states[s.name]={x:b.x,y:b.y,line:'man'}}}
+function measureSafe(){pos={};for(const s of S.model.states){const l=S.layout.states[s.name];if(l)pos[s.name]={x:l.x,y:l.y,w:W,h:105}}}
+
+/* ---------- entradas desde cualquier estado ---------- */
+function stubs(){const by=new Map();for(const r of S.model.global){const k=r.to+(r.guard||'');if(!by.has(k))by.set(k,{to:r.to,rows:[],guard:r.guard});by.get(k).rows.push(r)}
+ const L=[...by.values()].map(g=>({to:g.to,k:g.rows.map(r=>r._k),lines:[...words(g.rows.map(r=>short(r.event)).join(', '),26),...(g.guard?['~'+(gd(g.guard)?.desc||g.guard)]:[])]}));
+ L.push({to:'ST_UNHOMED',boot:true,lines:['Encendido']},{to:'ST_UNHOMED',dash:true,lines:['STOP','~incluso desde FAULT']});
+ for(const s of S.model.states)if(s.external_entry)L.push({to:s.name,dash:true,lines:['nsteps, home_start, home_end…','~incluso desde FAULT']});
+ const cnt={};for(const l of L)(cnt[l.to]??=[]).push(l);const out=[];
+ for(const[to,ls]of Object.entries(cnt)){const p=pos[to];if(!p)continue;const H=60+16*Math.max(...ls.map(l=>l.lines.length)),free=y=>!Object.entries(pos).some(([n,q])=>n!==to&&hits({x:p.x,y,w:W,h:H},q));
+  let down=S.layout.states[to].stub==='bottom';if(!free(down?p.y+p.h:p.y-H)&&free(down?p.y-H:p.y+p.h))down=!down;
+  ls.forEach((l,i)=>{const x=p.x+(ls.length===1?105:ls.length===2?[45,135][i]:30+i*150/(ls.length-1));out.push({...l,x,y:down?p.y+p.h:p.y,s:down?1:-1,anchor:ls.length===1?'middle':i?'start':'middle'})})}
+ return out}
+const words=(t,n)=>t.split(' ').reduce((o,p)=>{if(o.length&&(o.at(-1)+' '+p).length<=n)o[o.length-1]+=' '+p;else o.push(p);return o},[]);
+const wrap=(t,w)=>{const max=Math.max(9,Math.floor(w/7.3)),parts=t.split(/(?=_)|(?<= )/),out=[''];for(const p of parts){if(out.at(-1).length+p.trimEnd().length>max&&out.at(-1))out.push('');out[out.length-1]+=p}return out.map(s=>s.trim())};
+
+/* ---------- ruteo ortogonal: A* sobre una grilla de 15 px ---------- */
+function route(rows,sts){
+ const groups=new Map();for(const r of rows){if(!pos[r.from]||!pos[r.to])continue;const k=r.from+'>'+r.to;if(!groups.has(k))groups.set(k,{from:r.from,to:r.to,rows:[]});groups.get(k).rows.push(r)}
+ const ps=Object.values(pos),mx=Math.max(...ps.map(p=>p.x+p.w))+150,my=Math.max(...ps.map(p=>p.y+p.h))+150,nx=Math.ceil(mx/G)+1,ny=Math.ceil(my/G)+1,N=nx*ny;
+ const block=new Uint8Array(N),pen=new Float32Array(N),used=new Uint8Array(N);
+ const area=(x0,y0,x1,y1,f)=>{for(let j=Math.max(0,Math.ceil(y0/G));j<=Math.min(ny-1,y1/G);j++)for(let i=Math.max(0,Math.ceil(x0/G));i<=Math.min(nx-1,x1/G);i++)f(j*nx+i)};
+ for(const p of ps){area(p.x-G,p.y-G,p.x+p.w+G,p.y+p.h+G,i=>pen[i]+=4);area(p.x,p.y,p.x+p.w,p.y+p.h,i=>block[i]=1)}
+ for(const s of sts)area(s.x-(s.anchor==='start'?15:75),s.s<0?s.y-75:s.y,s.x+(s.anchor==='start'?120:75),s.s<0?s.y:s.y+75,i=>pen[i]+=14);
+ const DX=[1,0,-1,0],DY=[0,1,0,-1],ports=n=>{const p=pos[n],o=[];
+  for(let d=30;d<p.h;d+=G)o.push({x:p.x+p.w,y:p.y+d,d:0,c:(d-30)/G*3},{x:p.x,y:p.y+d,d:2,c:(d-30)/G*3});
+  for(let d=30;d<=W-30;d+=G){const c=Math.abs(d-105)/G*1.2;o.push({x:p.x+d,y:p.y+p.h,d:1,c:c+1},{x:p.x+d,y:p.y,d:3,c:c+1})}return o};
+ const taken=new Map();for(const s of sts)taken.set(snap(s.x)+','+s.y,30);
+ const near=p=>{let c=0;for(let k=-2;k<=2;k++)c+=(taken.get(p.d%2?`${p.x+k*G},${p.y}`:`${p.x},${p.y+k*G}`)||0)/(1+Math.abs(k)*1.5);return c};
+ const list=[...groups.values()],dist=e=>{const a=pos[e.from],b=pos[e.to];return Math.abs(a.x-b.x)+Math.abs(a.y-b.y)+(a.x!==b.x&&a.y!==b.y?200:0)};list.sort((a,b)=>dist(a)-dist(b)||(a.from+a.to<b.from+b.to?-1:1));
+ const g=new Float32Array(N*4),prev=new Int32Array(N*4);
+ for(const e of list){g.fill(1e9);prev.fill(-1);const goal=new Map(),t=pos[e.to],start=new Map();let best=1e9,bi=-1,bp=null;
+  const hp=[],hf=[];const push=(f,v)=>{let i=hp.length;hp.push(v);hf.push(f);while(i){const p=i-1>>1;if(hf[p]<=f)break;hp[i]=hp[p];hf[i]=hf[p];i=p}hp[i]=v;hf[i]=f};
+  const pop=()=>{const v=hp[0],lv=hp.pop(),lf=hf.pop(),n=hp.length;if(n){let i=0;for(;;){let c=2*i+1;if(c>=n)break;if(c+1<n&&hf[c+1]<hf[c])c++;if(hf[c]>=lf)break;hp[i]=hp[c];hf[i]=hf[c];i=c}hp[i]=lv;hf[i]=lf}return v};
+  const h=i=>{const x=i%nx*G,y=(i/nx|0)*G;return(Math.max(t.x-x,0,x-t.x-t.w)+Math.max(t.y-y,0,y-t.y-t.h))/G};
+  for(const p of ports(e.to)){const x=p.x/G+DX[p.d],y=p.y/G+DY[p.d];if(x<0||y<0||x>=nx||y>=ny)continue;const i=y*nx+x;if(!block[i])goal.set(i*4+(p.d+2)%4,{p,c:p.c+near(p)})}
+  for(const p of ports(e.from)){const x=p.x/G+DX[p.d],y=p.y/G+DY[p.d];if(x<0||y<0||x>=nx||y>=ny)continue;const i=y*nx+x;if(block[i])continue;const c=p.c+near(p)+1,v=i*4+p.d;if(c<g[v]){g[v]=c;start.set(v,p);push(c+h(i),v)}}
+  while(hp.length){const f=hf[0],v=pop(),i=v>>2,d=v&3;if(f>=best)break;if(f>g[v]+h(i)+.01)continue;
+   const q=goal.get(v);if(q&&g[v]+q.c<best){best=g[v]+q.c;bi=v;bp=q.p}
+   for(let k=0;k<4;k++){if(k===(d+2)%4)continue;const x=i%nx+DX[k],y=(i/nx|0)+DY[k];
+    if(k!==d){const c=g[v]+9+(used[i]?30:0),w=i*4+k;if(c<g[w]){g[w]=c;prev[w]=v;push(c+h(i),w)}continue}
+    if(x<0||y<0||x>=nx||y>=ny)continue;const j=y*nx+x;if(block[j])continue;
+    const bit=k%2?2:1,c=g[v]+1+pen[j]+(used[j]&bit?45:used[j]?7:0),w=j*4+k;if(c<g[w]){g[w]=c;prev[w]=v;push(c+h(j),w)}}}
+  let pts;if(bi<0){const a=pos[e.from];pts=[[a.x+105,a.y+30],[t.x+105,t.y+30]];bp=null}
+  else{const cells=[];let v=bi;for(;;){cells.push(v);if(prev[v]<0)break;v=prev[v]}cells.reverse();const s=start.get(cells[0]);
+   for(const c of cells){const i=c>>2;used[i]|=(c&1)?2:1;const X=i%nx,Y=i/nx|0;for(const[a,b]of(c&1)?[[-1,0],[1,0]]:[[0,-1],[0,1]])if(X+a>=0&&X+a<nx&&Y+b>=0&&Y+b<ny)pen[(Y+b)*nx+X+a]+=2}
+   for(const p of[s,bp])taken.set(p.x+','+p.y,(taken.get(p.x+','+p.y)||0)+40);
+   const raw=[[s.x,s.y],...cells.map(c=>[(c>>2)%nx*G,((c>>2)/nx|0)*G]),[bp.x,bp.y]];pts=[raw[0]];
+   for(let i=1;i<raw.length-1;i++){const[a,b,c]=[pts.at(-1),raw[i],raw[i+1]];if((a[0]===b[0]&&b[0]===c[0])||(a[1]===b[1]&&b[1]===c[1]))continue;if(a[0]===b[0]&&a[1]===b[1])continue;pts.push(b)}pts.push(raw.at(-1))}
+  e.pts=pts}
+ return list}
+
+/* ---------- etiquetas: la primera posición sin choques ---------- */
+function labels(list,sts){const boxes=Object.values(pos).map(p=>({...p})),segs=[],out=[];
+ list.forEach((e,i)=>{for(let k=1;k<e.pts.length;k++){const[a,b]=[e.pts[k-1],e.pts[k]];segs.push({i,x:Math.min(a[0],b[0])-3,y:Math.min(a[1],b[1])-3,w:Math.abs(a[0]-b[0])+6,h:Math.abs(a[1]-b[1])+6})}});
+ for(const s of sts){const w=Math.max(...s.lines.map(l=>l.length))*6.8;boxes.push({x:s.anchor==='start'?s.x-8:s.x-w/2,y:s.s<0?s.y-52-16*(s.lines.length-1):s.y,w,h:52+16*(s.lines.length-1)})}
+ const over=(a,b)=>Math.max(0,Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x))*Math.max(0,Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y));
+ const order=list.map((e,i)=>i).sort((a,b)=>list[a].pts.length-list[b].pts.length);
+ for(const i of order){const e=list[i],sg=[];for(let k=1;k<e.pts.length;k++){const[a,b]=[e.pts[k-1],e.pts[k]];sg.push({a,b,len:Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1]),hz:a[1]===b[1]})}
+  let best=null;for(const q of sg){if(q.len<28&&sg.length>1)continue;for(const wid of q.hz?[Math.max(84,q.len-14),q.len>=150?190:0]:[190,110]){if(!wid)continue;
+   const L=[];for(const r of e.rows){for(const t of wrap(short(r.event),wid))L.push({t,k:r._d||r._k});for(const t of r._d?[]:condText(r.event)?wrap(condText(r.event),Math.max(wid,100)):[])L.push({t,k:r._k,g:1});if(r.guard)for(const t of wrap(gd(r.guard)?.desc||r.guard,Math.max(wid,100)))L.push({t,k:r._k,g:1})}
+   const w=Math.max(...L.map(l=>l.t.length*(l.g?6.3:7.5))),h=L.length*15.5,x0=Math.min(q.a[0],q.b[0]),x1=Math.max(q.a[0],q.b[0]),y0=Math.min(q.a[1],q.b[1]),y1=Math.max(q.a[1],q.b[1]);
+   const C=q.hz?[[(x0+x1)/2,'middle',y0-7-h],[x0+14,'start',y0-7-h],[x1-14,'end',y0-7-h],[(x0+x1)/2,'middle',y0+6],[x0+14,'start',y0+6],[x1-14,'end',y0+6]]
+    :[.5,.25,.75].flatMap(f=>{const y=y0+(y1-y0)*f-h/2;return[[x0+10,'start',y],[x0-10,'end',y]]});
+   C.forEach(([x,an,y],n)=>{const b={x:an==='start'?x:an==='end'?x-w:x-w/2,y,w,h};let s=n*3+L.length*6-Math.min(q.len,240)*.12;if(b.y<2||b.x<2)s+=500;for(const o of boxes)s+=over(b,o)*2;for(const z of segs)s+=over(b,z)*(z.i===i?3:1.2);if(!best||s<best.s)best={s,b,x,an,L,y}})}}
+  if(best){boxes.push(best.b);e.label=best}}
+}
+function path(p,r=13){let d=`M${p[0]}`;for(let i=1;i<p.length-1;i++){const[a,q,b]=[p[i-1],p[i],p[i+1]],u=t=>{const l=Math.hypot(t[0]-q[0],t[1]-q[1])||1,k=Math.min(r,l/2)/l;return[q[0]+(t[0]-q[0])*k,q[1]+(t[1]-q[1])*k]};d+=`L${u(a)}L${u(b)}`}
+ const[a,b]=p.slice(-2),l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return d+`L${b[0]-(b[0]-a[0])/l*9} ${b[1]-(b[1]-a[1])/l*9}`}
+
+/* ---------- dibujo ---------- */
+let geo=null;
+function draw(){
+ const lines=measure(),sts=stubs(),key=JSON.stringify([pos,lines.map(r=>[rowKey(r),r._k||r._d,gd(r.guard)?.desc,condText(r.event)]),sts]);
+ if(geo?.key!==key){const list=route(lines,sts);labels(list,sts);geo={key,list,sts}}
+ const{list}=geo,ps=Object.values(pos),X=Math.max(...ps.map(p=>p.x+p.w),...list.flatMap(e=>e.pts.map(p=>p[0])))+110,Y=Math.max(...ps.map(p=>p.y+p.h),...list.flatMap(e=>e.pts.map(p=>p[1])))+110;
+ const cur=sel?.s,rw=sel?.r&&rowBy(sel.r),by=sel?.e?r=>r.event===sel.e:sel?.a?r=>r.action===sel.a:null,hi=new Set(cur?[cur]:rw?[rw.from,rw.to]:by?rowsAll().filter(by).flatMap(r=>r.from?[r.from,r.to]:[r.to]):[]),errs=issues.errors.join(' ');
+ const isHi=e=>by?e.rows.some(by):cur?e.from===cur||e.to===cur:rw&&(e.from===rw.from&&e.to===rw.to);
+ if(cur){for(const e of list)if(isHi(e))hi.add(e.from).add(e.to);for(const r of pos[cur].chips)hi.add(r.to)}
+ let o=`<svg id="d" width="${X*zoom}" height="${Y*zoom}" viewBox="0 0 ${X} ${Y}" class="${hi.size?'on':''}" role="group" aria-label="Diagrama de estados"><defs>`;
+ for(const g in LINES)o+=`<marker id="a-${g}" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" class="mk ${g}"/></marker>`;
+ o+='</defs>';
+ for(const e of list){const c=colorOf(e.to)==='flt'?'flt':colorOf(e.to),d=path(e.pts),s=rw&&e.rows.some(r=>(r._k||r._d)===rw._k);o+=`<g class="e ${c}${isHi(e)?' hi':''}${s?' sel':''}" data-k="${e.rows[0]._k||e.rows[0]._d}" data-ks="${e.rows.map(r=>r._k||r._d).join(' ')}"><path class="halo" d="${d}"/><path class="ln" d="${d}" marker-end="url(#a-${c})"/><path class="hit" d="${d}"/></g>`}
+ for(const s of geo.sts){const y0=s.y+s.s*40,n=s.lines.length,h=cur===s.to||rw&&s.k?.includes(rw._k),c=colorOf(s.to);
+  o+=`<g class="e ${s.dash||s.boot?'man':c}${s.dash?' dash':''}${h?' hi':''}${rw&&s.k?.includes(rw._k)?' sel':''}" ${s.k?`data-k="${s.k[0]}" data-ks="${s.k.join(' ')}"`:'data-ext="1"'}><path class="ln" d="M${s.x} ${y0}V${s.y+s.s*9}" marker-end="url(#a-${s.dash||s.boot?'man':c})"/><circle class="${s.boot?'dot':'ring'}" cx="${s.x}" cy="${y0}" r="7"/>`;
+  s.lines.forEach((l,i)=>{const g=l[0]==='~';o+=`<text class="lb${g?' gd':''}" x="${s.anchor==='start'?s.x-8:s.x}" y="${s.s>0?y0+24+16*i:y0-14-16*(n-1-i)}" text-anchor="${s.anchor}">${esc(g?l.slice(1):l)}</text>`});o+='</g>'}
+ for(const e of list)if(e.label){o+=`<g class="el${isHi(e)?' hi':''}">`;e.label.L.forEach((l,i)=>o+=`<text class="lb${l.g?' gd':''}${sel?.r===l.k?' sel':''}" data-k="${l.k}" x="${e.label.x}" y="${e.label.y+12+15.5*i}" text-anchor="${e.label.an}">${esc(l.t)}</text>`);o+='</g>'}
+ for(const s of S.model.states){const p=pos[s.name],bad=new RegExp(`\\b${s.name}\\b`).test(errs);
+  o+=`<g class="n ${colorOf(s.name)}${hi.has(s.name)?' hi':''}${cur===s.name?' sel':''}${bad?' bad':''}${baseHas('states',s.name)?'':' new'}" data-s="${s.name}" transform="translate(${p.x} ${p.y})" tabindex="0" role="button" aria-label="${esc(short(s.name))}: ${esc(s.desc)}"><rect class="b" width="${p.w}" height="${p.h}" rx="9"/><text class="t" x="12" y="25" data-max="${W-24}">${esc(short(s.name))}</text><text class="ds" x="12" y="45" data-max="${W-24}">${esc(s.desc)}</text>`;
+  p.chips.forEach((r,i)=>{const y=57+21*i,k=r._k||r._d;o+=`<g class="ch ${colorOf(r.to)}${sel?.r===k&&(!r._d||0)?' sel':''}" data-k="${k}"><rect x="2" y="${y+1}" width="${W-4}" height="20"/><line x1="0" x2="${W}" y1="${y}" y2="${y}"/><text x="12" y="${y+15.5}" data-max="${r.to===r.from?118:112}">${esc(short(r.event))}</text><text class="x" x="${W-9}" y="${y+15.5}" text-anchor="end" data-max="78">→ ${r.to===r.from?'sigue aquí':r._d?'frena':esc(short(r.to))}</text></g>`});
+  o+=`<g class="plug" transform="translate(${W} 0)"><title>Arrastrar hasta otro estado para crear una transición</title><circle r="10"/><path d="M-4.5 0H4.5M0-4.5V4.5"/></g></g>`}
+ const c=$('cv'),x=c.scrollLeft,y=c.scrollTop,foc=document.activeElement?.closest?.('.n')?.dataset.s;c.innerHTML=o+'<path id="wire"/></svg>';c.scrollLeft=x;c.scrollTop=y;
+ for(const t of c.querySelectorAll('[data-max]')){const w=t.getComputedTextLength(),m=+t.dataset.max;if(w>m)t.style.fontSize=parseFloat(getComputedStyle(t).fontSize)*Math.max(.62,m/w)+'px';if(t.getComputedTextLength()>m+1&&t.classList.contains('ds')){let s=t.textContent;while(s.length>4&&t.getComputedTextLength()>m){s=s.slice(0,-1);t.textContent=s.trimEnd()+'…'}}}
+ if(foc)c.querySelector(`.n[data-s="${foc}"]`)?.focus({preventScroll:true});
+ simMark();
+}
+
+/* ---------- panel ---------- */
+const opt=(v,t,c,d)=>`<option value="${esc(v)}"${v===c?' selected':''}${d?' disabled':''}>${esc(t)}</option>`;
+const stateOpts=c=>S.model.states.map(s=>opt(s.name,short(s.name),c)).join('');
+const evOpts=(c,from)=>{const glob=new Set(S.model.global.map(r=>r.event)),f=(p,l)=>`<optgroup label="${l}">${S.model.events.filter(e=>e.name!=='EV_NONE'&&e.name.startsWith(p)).map(e=>opt(e.name,`${short(e.name)} · ${e.desc}`,c,from&&from!=='ST_FAULT'&&glob.has(e.name)&&e.name!==c)).join('')}</optgroup>`;return f('iEV_','Internos, de Core 1')+f('EV_CMD_','Comandos, de Core 0')};
+const DIR={fwd:'Avanza, hacia el switch de fin',rev:'Retrocede, hacia el switch de inicio',brake:'Frena, en el sentido que traía'};
+const rowLi=(r,o={})=>`<li><div class="g"><button type="button" class="link" data-row="${r._k||r._d}"><span class="nm">${esc(short(r.event))}</span> ${o.from?'desde':'→'} <span class="nm to ${colorOf(o.from?r.from:r.to)}">${o.from?(r.from?esc(short(r.from)):'cualquiera'):esc(short(r.to))}</span></button><small class="mut">${r.guard?esc(gd(r.guard)?.desc||r.guard)+'. ':''}${r._d?'Regla global de final de carrera':esc(act(r.action)?.desc||r.action)}</small></div>${o.extra||''}</li>`;
+const about=n=>issues.errors.filter(x=>x.includes(n)).map(x=>`<div class="box flt"><b class="err-t">Error.</b> ${esc(x)}</div>`).join('')+issues.warnings.filter(x=>x.includes(n)&&!baseWarn.has(x)).map(x=>`<div class="box cal"><b>Aviso.</b> ${esc(x)}</div>`).join('');
+const bind=(root,q,f)=>root.querySelectorAll(q).forEach(f);
+
+function paneState(n){const s=st(n),l=S.layout.states[n],out=S.model.transitions.filter(r=>r.from===n),inn=S.model.transitions.filter(r=>r.to===n&&r.from!==n),isNew=!baseHas('states',n);
+ const dup=r=>out.filter(x=>x.event===r.event).length>1,der=derived().filter(r=>r.from===n),ins=[...inn,...S.model.global.filter(r=>r.to===n)];
+ const acts=[...new Set(ins.map(r=>r.action))].map(act).filter(a=>a&&a.name!=='act_stub');
+ return`<h2 class="to ${l.line}">${esc(short(n))}</h2><p class="mut"><small>Estado ${s.id}. ${isNew?'Nuevo, todavía no está en el código.':'El número se publica por MQTT y no cambia.'}</small></p>${about(n)}
+ ${isNew?`<label class="f"><span>Nombre</span><input id="pN" value="${esc(short(n))}" maxlength="24" spellcheck="false"></label>`:''}
+ <label class="f"><span>Descripción</span><input id="pD" value="${esc(s.desc)}" maxlength="80"></label>
+ <label class="f"><span>Línea</span><select id="pL">${Object.entries(LINES).map(([k,t])=>opt(k,t,l.line)).join('')}</select></label>
+ <h3>Al entrar, el motor</h3>${acts.length?`<ul class="p">${acts.map(a=>`<li>${esc(a.desc)}${movesOf(a)?` <small class="mut">(${DIR[movesOf(a)].split(',')[0].toLowerCase()})</small>`:''}</li>`).join('')}</ul>`:'<p class="mut">No recibe ninguna orden.</p>'}${s.external_entry?'<p class="mut"><small>También se entra con los comandos de banco, sin pasar por la tabla.</small></p>':''}
+ <h3>Salidas</h3><ul class="l">${out.map(r=>rowLi(r,{extra:dup(r)?`<button type="button" class="ico" data-up="${r._k}" title="Evaluar antes" aria-label="Evaluar antes">↑</button>`:''})).join('')}${der.map(r=>rowLi(r)).join('')}</ul>
+ ${out.some(dup)?'<p class="mut"><small>Con el mismo evento gana la primera fila cuya condición se cumple.</small></p>':''}
+ <div class="acts"><button type="button" id="pT">+ Transición desde aquí</button></div>
+ <h3>Entradas</h3>${ins.length?`<ul class="l">${ins.map(r=>rowLi(r,{from:1})).join('')}</ul>`:'<p class="mut">Ninguna.</p>'}
+ <div class="acts"><button type="button" class="del" id="pX"${FIXED.includes(n)||ins.some(isProt)?' disabled':''}>Borrar estado</button></div>${FIXED.includes(n)||ins.some(isProt)?'<p class="mut" style="margin-top:8px"><small>No se puede borrar: lo usan las protecciones.</small></p>':''}`}
+
+function paneRow(r){const prot=isProt(r),a=act(r.action),d=prot?' disabled':'',same=geo.list.find(e=>e.rows.some(x=>x._k===r._k));
+ return`<h2>${r.from?'Transición':'Regla global'}</h2>${prot?'<div class="box">Protección de seguridad: no se puede modificar ni quitar desde el editor.</div>':''}${about(r.from?`${rowKey(r)}`:`global + ${r.event}`)}
+ <label class="f"><span>Desde</span><select id="rF"${d}>${opt('','Cualquiera, salvo FAULT (regla global)',r.from||'')}${stateOpts(r.from)}</select></label>
+ <label class="f"><span>Cuando ocurre</span><select id="rE"${d}>${evOpts(r.event,r.from)}</select><small>${condText(r.event)?`Condición: ${esc(condText(r.event))}. `:''}<button type="button" class="link" data-ev1="${r.event}">Ver el evento</button></small></label>
+ <label class="f"><span>Solo si</span><select id="rG"${d}>${opt('','Siempre',r.guard||'')}${S.model.guards.map(g=>opt(g.name,g.desc,r.guard)).join('')}</select></label>
+ <label class="f"><span>Pasa a</span><select id="rT"${d}>${stateOpts(r.to)}</select></label>
+ <label class="f"><span>Y ejecuta</span><select id="rA"${d}>${S.model.actions.map(x=>opt(x.name,`${x.desc} · ${x.name}`,r.action)).join('')}</select><small>${a?.steps?`Bloques: ${esc(stepsText(a))}. `:''}${movesOf(a)?DIR[movesOf(a)]+'. El estado de destino tiene que atender TARGET_REACHED.':'No deja el motor en movimiento.'} <button type="button" class="link" data-ac1="${r.action}">Ver la acción</button></small></label>${prot?'':'<div class="acts" style="margin-top:6px"><button type="button" id="rN">Crear una acción para esta transición</button></div>'}
+ <label class="f"><span>Comentario en el código</span><textarea id="rC"${d}>${esc(r.comment||'')}</textarea></label>
+ ${r.from&&r.from!==r.to?`<label class="f"><span>Se dibuja como</span><select id="rD">${opt('line','Flecha',drawMode(r))}${opt('text','Renglón al pie del estado',drawMode(r))}</select></label>`:''}
+ ${same?.rows.length>1?`<h3>Comparte la flecha con</h3><ul class="l">${same.rows.filter(x=>x._k!==r._k).map(x=>rowLi(x)).join('')}</ul>`:''}
+ <div class="acts">${r.from?`<button type="button" data-go="${r.from}">Ver ${esc(short(r.from))}</button>`:''}<button type="button" class="del" id="rX"${d}>Borrar ${r.from?'transición':'regla'}</button></div>`}
+
+const paneHelp=()=>`<h2>${S.model.states.length} estados, ${rowsAll().length} transiciones</h2><p>Tocá un estado o una flecha para editarlo. Los sensores y umbrales están en Eventos; lo que se le ordena al motor, en Acciones. Nada se escribe en el repo hasta que uses «Revisar y aplicar».</p>
+ <h3>Cómo se usa</h3><dl class="key"><dt>Mover</dt><dd>Arrastrar el estado</dd><dt>Conectar</dt><dd>Arrastrar el + de su borde hasta otro estado</dd><dt>Estado nuevo</dt><dd>Doble clic en un lugar vacío</dd><dt>Borrar</dt><dd>Suprimir</dd><dt>Deshacer</dt><dd>Ctrl+Z</dd></dl>
+ <h3>Líneas</h3><dl class="key">${Object.entries(LINES).map(([k,t])=>`<dt class="${k}"><span class="sw"></span></dt><dd>${t}</dd>`).join('')}</dl>
+ <h3>Cómo leerlo</h3><p>Un círculo hueco es una entrada desde cualquier estado, salvo FAULT si no se aclara. La línea punteada marca los cambios que hace core1_main.c sin pasar por la tabla: no se editan acá. Los renglones al pie son salidas sin flecha. «Frena» es el final de carrera que corta ese movimiento.</p>`;
+const useN=u=>u===1?'1 transición':u+' transiciones';
+const paneEvents=()=>`<h2>Eventos</h2><p class="mut">Los internos con un sensor se configuran acá. Los demás los emite el código de Core 1.</p><div class="acts" style="margin:0 0 12px"><button type="button" id="eN">+ Evento</button></div><ul class="l">${S.model.events.filter(e=>e.name!=='EV_NONE').map(e=>`<li><div class="g"><button type="button" class="link nm" data-ev1="${e.name}">${esc(short(e.name))}</button><small class="mut">${esc(condText(e.name)||e.desc)}. ${useN(rowsAll().filter(r=>r.event===e.name).length)}${baseHas('events',e.name)?'':'. Nuevo'}</small></div></li>`).join('')}</ul>`;
+function detBox(d,i,n){const c=info.catalog,s=c.sensors[d.sensor],named=typeof d.threshold==='string',T=Object.entries(c.thresholds).filter(([,t])=>t.sensor===d.sensor),tm=d.sensor==='time';
+ return`<div class="box inf"><div class="hd"><b>${n>1?`Condición ${i+1}`:'Condición'}</b>${i?`<button type="button" class="ico" data-dup="${i}" title="Evaluar antes" aria-label="Evaluar antes">↑</button>`:''}<button type="button" class="ico" data-dx="${i}" title="Quitar" aria-label="Quitar condición">×</button></div>
+ <div class="two"><label class="f"><span>Sensor</span><select data-d="${i}" data-f="sensor">${Object.entries(c.sensors).map(([k,x])=>opt(k,x.name,d.sensor)).join('')}</select></label>
+ <label class="f"><span>Es</span><select data-d="${i}" data-f="op"${tm?' disabled':''}>${opt('>','mayor que',d.op)}${opt('<','menor que',d.op)}</select></label></div>
+ ${T.length?`<label class="f"><span>Umbral</span><select data-d="${i}" data-f="kind">${T.map(([k,t])=>opt(k,`${t.name} (configurable; ${num(t.default)} ${s.unit} de fábrica)`,named?d.threshold:'')).join('')}${opt('','Valor fijo',named?'x':'')}</select></label>`:''}
+ <div class="two">${named?'':`<label class="f"><span>Valor (${s.unit})</span><input type="number" step="any" min="${s.min}" max="${s.max}" data-d="${i}" data-f="threshold" value="${d.threshold}"></label>`}
+ ${tm?'':`<label class="f"><span>Lecturas seguidas</span><input type="number" min="1" max="${c.maxSamples}" step="1" data-d="${i}" data-f="samples" value="${d.samples}"><small>Unos ${d.samples*10} ms</small></label>`}</div>${SENSOR_NOTE[d.sensor]?`<small class="mut">${SENSOR_NOTE[d.sensor]}</small>`:''}</div>`}
+const SENSOR_NOTE={bubble:'Con líquido lee cerca de 3,1 V; con aire, menos de 1,5 V.',supply:'Lectura directa de cada ciclo: con el motor en marcha tiene ruido, conviene pedir varias.',position:'Cuenta desde el switch de inicio. Solo vale después del homing.',time:'Desde que entró al estado.'};
+function paneEvent(n){const e=ev(n),D=dets(n),rows=rowsAll().filter(r=>r.event===n),isNew=!baseHas('events',n),cmd=/^EV_CMD_/.test(n),can=canDetect(n);
+ return`<h2>${esc(short(n))}</h2><p class="mut"><small>${cmd?'Comando, llega de Core 0':'Evento interno de Core 1'}${isNew?'. Nuevo':''}</small></p>${about(n)}
+ <label class="f"><span>Descripción</span><input id="eD" value="${esc(e.desc)}" maxlength="80"></label>
+ <h3>Cuándo ocurre</h3>${can?`${D.map((d,i)=>detBox(d,i,D.length)).join('')}${D.length>1?'<p class="mut"><small>Alcanza con que se cumpla una.</small></p>':D.length?'':'<p>Todavía no tiene ninguna condición: no ocurre nunca.</p>'}<div class="acts"><button type="button" id="eA">+ Condición</button></div><p class="mut" style="margin-top:10px"><small>Se evalúa solo en los estados que tienen una transición con este evento.</small></p>`:cmd?'<p>Lo produce un comando. Desde qué estados se acepta lo decide src/cmd_gate.c.</p>':'<p>Lo detecta src/core1_main.c. No se cambia desde acá.</p>'}
+ <h3>Transiciones</h3>${rows.length?`<ul class="l">${rows.map(r=>`<li><div class="g"><button type="button" class="link" data-row="${r._k}">${r.from?esc(short(r.from)):'cualquiera'} → <span class="nm to ${colorOf(r.to)}">${esc(short(r.to))}</span></button><small class="mut">${esc(act(r.action)?.desc||r.action)}</small></div></li>`).join('')}</ul>`:'<p class="mut">Ninguna.</p>'}
+ <div class="acts"><button type="button" class="del" id="eX"${rows.length?' disabled':''}>Borrar evento</button></div>${rows.length?'<p class="mut" style="margin-top:8px"><small>Para borrarlo, primero hay que quitar sus transiciones.</small></p>':''}`}
+const paneActions=()=>`<h2>Acciones</h2><p class="mut">Lo que se le ordena al motor al pasar de un estado a otro.</p><div class="acts" style="margin:0 0 12px"><button type="button" id="aN">+ Acción</button></div><ul class="l">${[...S.model.actions].sort((a,b)=>!!b.steps-!!a.steps).map(a=>`<li><div class="g"><button type="button" class="link nm" data-ac1="${a.name}">${a.name}</button><small class="mut">${esc(a.desc)}. ${a.steps?'Por bloques':'Escrita a mano'}. ${useN(rowsAll().filter(r=>r.action===a.name).length)}</small></div></li>`).join('')}</ul>`;
+const newStep=k=>k==='move'?{do:k,mm:1,um_s:200}:k==='alarm'?{do:k,alarm:'occlusion',severity:3}:{do:k};
+const blockOpts=(steps=[])=>{const mot=steps.some(s=>info.catalog.blocks[s.do].motor);return Object.entries(info.catalog.blocks).map(([k,b])=>opt(k,b.name,'',(mot&&b.motor)||(k!=='alarm'&&steps.some(s=>s.do===k)))).join('')};
+const BLOCK_NOTE={brake:'Cuando termina de frenar ocurre TARGET_REACHED.',move:'Cuando termina ocurre TARGET_REACHED.',dispense_remaining:'La transición necesita la condición «queda dosis».',relieve:'Retrocede hasta 5 mm a 200 µm/s, sin pasar el punto de contacto.',alarm:'Se publica por MQTT y en el log. No enciende el buzzer ni el LED.'};
+function stepBox(s,i){const b=info.catalog.blocks[s.do];let f='';
+ if(s.do==='move')f=`<div class="two"><label class="f"><span>Sentido</span><select data-st="${i}" data-f="dir">${opt('1','Avanza',s.mm>0?'1':'')}${opt('-1','Retrocede',s.mm<0?'-1':'')}</select></label><label class="f"><span>Distancia (mm)</span><input type="number" step="any" min="0.05" max="105" data-st="${i}" data-f="mm" value="${Math.abs(s.mm)}"></label></div><label class="f"><span>Velocidad (µm/s)</span><input type="number" step="any" min="1" max="1500" data-st="${i}" data-f="um_s" value="${s.um_s}"></label>`;
+ if(s.do==='alarm')f=`<div class="two"><label class="f"><span>Alarma</span><select data-st="${i}" data-f="alarm">${Object.entries(info.catalog.alarms).map(([k,a])=>opt(k,a.name,s.alarm)).join('')}</select></label><label class="f"><span>Prioridad</span><select data-st="${i}" data-f="severity">${['Baja','Media','Alta'].map((t,j)=>opt(j+1,t,s.severity)).join('')}</select></label></div>`;
+ return`<div class="box inf"><div class="hd"><b>${i+1}. ${esc(b.name)}</b>${i?`<button type="button" class="ico" data-sup="${i}" title="Hacer antes" aria-label="Hacer antes">↑</button>`:''}<button type="button" class="ico" data-sx="${i}" title="Quitar" aria-label="Quitar bloque">×</button></div>${f}${BLOCK_NOTE[s.do]?`<small class="mut">${BLOCK_NOTE[s.do]}</small>`:''}</div>`}
+function paneAction(n){const a=act(n),rows=rowsAll().filter(r=>r.action===n);
+ return`<h2>${esc(n)}</h2><p class="mut"><small>${a.steps?'Armada con bloques':'Escrita a mano en src/fsm_table.c'}${baseHas('actions',n)?'':'. Nueva'}</small></p>${about(n)}
+ <label class="f"><span>Descripción</span><input id="aD" value="${esc(a.desc)}" maxlength="80"></label>
+ <h3>Qué hace</h3>${a.steps?`${a.steps.map(stepBox).join('')||'<p>Todavía no hace nada.</p>'}<label class="f"><span>Agregar un bloque</span><select id="aB"><option value="">Elegir</option>${blockOpts(a.steps)}</select><small>Se ejecutan en orden, en el mismo ciclo. Solo uno puede darle una orden al motor.</small></label>`:`<p>${movesOf(a)?DIR[movesOf(a)]+'.':'No deja el motor en movimiento.'} Para cambiarla hay que editar el C, o reemplazarla en la transición por una acción de bloques.</p>`}
+ <h3>Transiciones que la usan</h3>${rows.length?`<ul class="l">${rows.map(r=>rowLi(r,{from:1})).join('')}</ul>`:'<p class="mut">Ninguna.</p>'}
+ ${a.steps?`<div class="acts"><button type="button" class="del" id="aX"${rows.length?' disabled':''}>Borrar acción</button></div>`:''}`}
+const paneGlobal=()=>`<h2>Reglas globales</h2><p class="mut">Se evalúan antes que las del estado, en todos salvo FAULT.</p><ul class="l">${S.model.global.map(r=>rowLi(r,{extra:isProt(r)?'<small class="mut">Protegida</small>':''})).join('')}</ul>`;
+const paneIssues=()=>{const nw=issues.warnings.filter(x=>!baseWarn.has(x)),old=issues.warnings.filter(x=>baseWarn.has(x)),li=(a,c)=>`<ul class="l">${a.map(x=>{const n=S.model.states.find(s=>new RegExp(`\\b${s.name}\\b`).test(x))?.name;return`<li><div class="g ${c}">${esc(x)}${n?`<br><button type="button" class="link" style="display:inline" data-go="${n}">Ver ${esc(short(n))}</button>`:''}</div></li>`}).join('')}</ul>`;
+ return`<h2>Avisos</h2>${issues.errors.length?`<h3 class="err-t">Errores: impiden aplicar</h3>${li(issues.errors,'')}`:'<p>Sin errores.</p>'}${nw.length?`<h3>Por tus cambios</h3>${li(nw,'')}`:''}${old.length?`<h3>Ya estaban</h3>${li(old,'mut')}`:''}`};
+
+function pane(){const nw=issues.warnings.filter(x=>!baseWarn.has(x)).length,T=[...(sim?[['sim','Simular']]:[]),['sel','Detalle'],['ev','Eventos'],['ac','Acciones'],['gl','Globales'],['is',issues.errors.length?`${issues.errors.length} ${issues.errors.length===1?'error':'errores'}`:nw?`Avisos (${nw})`:'Avisos',issues.errors.length]];
+ $('tabs').innerHTML=T.map(([k,t,e])=>`<button type="button" role="tab" data-tab="${k}" aria-selected="${tab===k}" class="${e?'err':''}">${t}</button>`).join('');bind($('tabs'),'button',b=>b.onclick=()=>{tab=b.dataset.tab;pane();$('pane').scrollTop=0});
+ const p=$('pane'),r=sel?.r&&rowBy(sel.r);p.innerHTML=tab==='sim'?paneSim():tab==='ev'?paneEvents():tab==='ac'?paneActions():tab==='gl'?paneGlobal():tab==='is'?paneIssues():r?paneRow(r):sel?.s?paneState(sel.s):sel?.e?paneEvent(sel.e):sel?.a?paneAction(sel.a):paneHelp();
+ bind(p,'[data-ev1]',b=>b.onclick=()=>pick({e:b.dataset.ev1}));bind(p,'[data-ac1]',b=>b.onclick=()=>pick({a:b.dataset.ac1}));if($('eN'))$('eN').onclick=dlgEvent;if($('aN'))$('aN').onclick=()=>dlgAction();
+ bind(p,'[data-row]',b=>b.onclick=()=>pick({r:+b.dataset.row}));bind(p,'[data-go]',b=>b.onclick=()=>{pick({s:b.dataset.go});reveal(b.dataset.go)});
+ bind(p,'[data-up]',b=>b.onclick=()=>commit(()=>{const t=S.model.transitions,i=t.findIndex(x=>x._k===+b.dataset.up),me=t[i];let j=i-1;while(j>=0&&!(t[j].from===me.from&&t[j].event===me.event))j--;if(j>=0){t.splice(i,1);t.splice(j,0,me)}}));
+ const on=(i,f)=>{if($(i))$(i).onchange=()=>f($(i).value.trim())};
+ if(tab==='sim')return bindSim(p);if(tab!=='sel')return;
+ if(r){const k=r._k,set=f=>commit(()=>{const x=rowBy(k),old=rowKey(x),mode=S.layout.draw[old];f(x);if(mode&&rowKey(x)!==old){delete S.layout.draw[old];S.layout.draw[rowKey(x)]=mode}});
+  on('rE',v=>set(x=>x.event=v));on('rG',v=>set(x=>{if(v)x.guard=v;else delete x.guard}));on('rT',v=>set(x=>x.to=v));on('rA',v=>set(x=>x.action=v));on('rC',v=>set(x=>{v=v.replace(/\s+/g,' ');if(v)x.comment=v;else delete x.comment}));
+  on('rD',v=>commit(()=>S.layout.draw[rowKey(rowBy(k))]=v));
+  on('rF',v=>commit(()=>{const x=rowBy(k),m=S.model;m.global=m.global.filter(y=>y._k!==k);m.transitions=m.transitions.filter(y=>y._k!==k);if(v){x.from=v;insert({from:v,...x})}else{delete x.from;m.global.push(x)}}));
+  $('rX').onclick=()=>delRow(k);if($('rN'))$('rN').onclick=()=>dlgAction(k)}
+ else if(sel?.e)bindEvent(p,sel.e,on);else if(sel?.a)bindAction(p,sel.a,on);
+ else if(sel?.s){const n=sel.s;on('pD',v=>commit(()=>st(n).desc=v));on('pL',v=>commit(()=>S.layout.states[n].line=v));on('pN',v=>rename(n,v));$('pT').onclick=()=>dlgRow(n);$('pX').onclick=()=>delState(n)}}
+
+const readNum=(i,old)=>{const v=parseFloat(String(i.value).replace(',','.'));return Number.isFinite(v)?v:old};
+function bindEvent(p,n,on){const all=i=>S.model.detectors.indexOf(dets(n)[i]);
+ on('eD',v=>commit(()=>ev(n).desc=v));
+ if($('eA'))$('eA').onclick=()=>commit(()=>{delete ev(n).emitted_in;S.model.detectors.push(newDet(n,'force'))});
+ if($('eX'))$('eX').onclick=()=>commit(()=>{S.model.events=S.model.events.filter(e=>e.name!==n);S.model.detectors=S.model.detectors.filter(d=>d.event!==n);sel=null;tab='ev'},`Se borró el evento ${short(n)}.`);
+ bind(p,'[data-dx]',b=>b.onclick=()=>commit(()=>S.model.detectors.splice(all(+b.dataset.dx),1)));
+ bind(p,'[data-dup]',b=>b.onclick=()=>commit(()=>{const D=S.model.detectors,i=+b.dataset.dup,x=all(i),y=all(i-1);[D[x],D[y]]=[D[y],D[x]]}));
+ bind(p,'[data-d]',i=>i.onchange=()=>commit(()=>{const d=dets(n)[+i.dataset.d],f=i.dataset.f;
+  if(f==='sensor')Object.assign(d,newDet(n,i.value));else if(f==='op')d.op=i.value;
+  else if(f==='kind')d.threshold=i.value||(info.catalog.thresholds[d.threshold]?.default??1);
+  else if(f==='samples')d.samples=Math.round(readNum(i,d.samples));else d.threshold=readNum(i,d.threshold)}))}
+const newDet=(event,sensor)=>({event,sensor,op:sensor==='bubble'||sensor==='supply'?'<':'>',threshold:{force:1,bubble:1.5,supply:20,position:80,time:10}[sensor],samples:sensor==='time'?1:3});
+function bindAction(p,n,on){const T=()=>act(n).steps;on('aD',v=>commit(()=>act(n).desc=v));
+ on('aB',k=>{if(k)commit(()=>T().push(newStep(k)))});
+ if($('aX'))$('aX').onclick=()=>commit(()=>{S.model.actions=S.model.actions.filter(a=>a.name!==n);sel=null;tab='ac'},`Se borró ${n}.`);
+ bind(p,'[data-sx]',b=>b.onclick=()=>commit(()=>T().splice(+b.dataset.sx,1)));
+ bind(p,'[data-sup]',b=>b.onclick=()=>commit(()=>{const t=T(),i=+b.dataset.sup;[t[i-1],t[i]]=[t[i],t[i-1]]}));
+ bind(p,'[data-st]',i=>i.onchange=()=>commit(()=>{const s=T()[+i.dataset.st],f=i.dataset.f;
+  if(f==='dir')s.mm=Math.abs(s.mm)*+i.value;else if(f==='mm')s.mm=Math.abs(readNum(i,s.mm))*Math.sign(s.mm||1);
+  else if(f==='alarm')s.alarm=i.value;else s[f]=readNum(i,s[f])}))}
+
+/* Junto a las demás filas de su estado, para que el código quede agrupado */
+function insert(r){const t=S.model.transitions,i=t.findLastIndex(x=>x.from===r.from);r._k??=uid++;if(i<0)t.push(r);else t.splice(i+1,0,r);return r}
+function stateName(v){return'ST_'+v.trim().toUpperCase().replace(/^ST_/,'').replace(/[^A-Z0-9]+/g,'_').replace(/^_+|_+$/g,'')}
+function rename(n,v){const to=stateName(v);if(to===n)return pane();if(!/^ST_[A-Z]/.test(to)||st(to)||to==='ST_COUNT'){toast('Ese nombre no se puede usar o ya existe.');return pane()}
+ commit(()=>{st(n).name=to;for(const r of rowsAll()){if(r.from===n)r.from=to;if(r.to===n)r.to=to}S.layout.states[to]=S.layout.states[n];delete S.layout.states[n];
+  S.layout.draw=Object.fromEntries(Object.entries(S.layout.draw).map(([k,x])=>[k.split(' ').map(w=>w===n?to:w).join(' '),x]));sel={s:to}})}
+function delRow(k){const r=rowBy(k);if(!r||isProt(r))return toast('Es una protección de seguridad: no se puede quitar.');commit(()=>{delete S.layout.draw[rowKey(r)];S.model.global=S.model.global.filter(x=>x._k!==k);S.model.transitions=S.model.transitions.filter(x=>x._k!==k);sel=r.from?{s:r.from}:null},`Se borró ${rowText(r)}.`)}
+function delState(n){const rs=S.model.transitions.filter(r=>r.from===n||r.to===n);if(FIXED.includes(n)||S.model.global.some(r=>r.to===n&&isProt(r)))return toast('Las protecciones usan ese estado: no se puede borrar.');
+ commit(()=>{const s=st(n);if(baseHas('states',n))S.model.retired_state_ids=[...new Set([...S.model.retired_state_ids,s.id])].sort((a,b)=>a-b);S.model.states=S.model.states.filter(x=>x!==s);
+  S.model.transitions=S.model.transitions.filter(r=>r.from!==n&&r.to!==n);S.model.global=S.model.global.filter(r=>r.to!==n);delete S.layout.states[n];for(const k in S.layout.draw)if(k.split(' ').includes(n))delete S.layout.draw[k];sel=null},`Se borró ${short(n)}${rs.length?` y ${rs.length===1?'1 transición':rs.length+' transiciones'}`:''}.`)}
+
+/* ---------- diálogos ---------- */
+function form(title,body,ok,fn){const d=$('dlg');d.innerHTML=`<form method="dialog"><h2>${title}</h2>${body}<p class="err-t" id="fE" role="alert"></p><div class="acts"><button class="main" type="submit">${ok}</button><button type="button" id="fC">Cancelar</button></div></form>`;
+ $('fC').onclick=()=>d.close();d.querySelector('form').onsubmit=e=>{e.preventDefault();const m=fn();if(m)$('fE').textContent=m;else d.close()};d.showModal();d.querySelector('input,select')?.focus()}
+function dlgState(at){form('Estado nuevo',`<label class="f"><span>Nombre</span><input id="nN" maxlength="24" placeholder="PAUSED" spellcheck="false" required></label><label class="f"><span>Descripción</span><input id="nD" maxlength="80" placeholder="Infusión en pausa" required></label><label class="f"><span>Línea</span><select id="nL">${Object.entries(LINES).map(([k,t])=>opt(k,t,'inf')).join('')}</select></label>`,'Crear',()=>{
+ const n=stateName($('nN').value),desc=$('nD').value.trim(),line=$('nL').value;if(!/^ST_[A-Z]/.test(n)||n==='ST_COUNT')return'El nombre tiene que empezar con una letra.';if(st(n))return'Ya existe un estado con ese nombre.';if(!desc)return'Falta la descripción.';
+ const id=Math.max(...S.model.states.map(s=>s.id),...S.model.retired_state_ids,...base.model.states.map(s=>s.id))+1,c=$('cv');const b=freeSpot(...(at||[(c.scrollLeft+c.clientWidth/2)/zoom-105,(c.scrollTop+c.clientHeight/2)/zoom-45]));
+ commit(()=>{S.model.states.push({id,name:n,desc});S.layout.states[n]={x:b.x,y:b.y,line};sel={s:n};tab='sel'});reveal(n)})}
+function dlgRow(from,to){form('Transición nueva',`<label class="f"><span>Desde</span><select id="nF">${opt('','Cualquiera, salvo FAULT (regla global)',from??'x')}${stateOpts(from||S.model.states[0].name)}</select></label><label class="f"><span>Cuando ocurre</span><select id="nE" required></select></label><label class="f"><span>Solo si</span><select id="nG">${opt('','Siempre','')}${S.model.guards.map(g=>opt(g.name,g.desc)).join('')}</select></label><label class="f"><span>Pasa a</span><select id="nT">${stateOpts(to||S.model.states[0].name)}</select></label><label class="f"><span>Y ejecuta</span><select id="nA">${S.model.actions.map(a=>opt(a.name,`${a.desc} · ${a.name}`,'act_stub')).join('')}</select></label>`,'Crear',()=>{
+ const r={from:$('nF').value,event:$('nE').value,to:$('nT').value,action:$('nA').value};if(!r.event)return'Elegí un evento.';if($('nG').value)r.guard=$('nG').value;if(!r.from)delete r.from;
+ if(rowsAll().some(x=>rowKey(x)===rowKey(r)))return'Esa transición ya existe.';commit(()=>{r._k=uid++;if(r.from)insert(r);else S.model.global.push(r);sel={r:r._k};tab='sel'})});
+ const f=()=>{$('nE').innerHTML='<option value="">Elegir evento</option>'+evOpts('',$('nF').value)};$('nF').onchange=f;f()}
+function dlgEvent(){form('Evento nuevo',`<label class="f"><span>Ocurre por</span><select id="nK">${Object.entries(info.catalog.sensors).map(([k,x])=>opt(k,`Sensor: ${x.name.toLowerCase()}`,'force')).join('')}${opt('code','Código propio de Core 1','')}${opt('cmd','Comando de Core 0','')}</select><small id="nH"></small></label><label class="f"><span>Nombre</span><input id="nN" maxlength="30" placeholder="BUBBLE_DETECTED" spellcheck="false" required></label><label class="f"><span>Descripción</span><input id="nD" maxlength="80" placeholder="Aire en la línea" required></label>`,'Crear',()=>{
+ const k=$('nK').value,n=(k==='cmd'?'EV_CMD_':'iEV_')+$('nN').value.trim().toUpperCase().replace(/^(IEV_|EV_CMD_|EV_|CMD_)/,'').replace(/[^A-Z0-9]+/g,'_').replace(/^_+|_+$/g,''),desc=$('nD').value.trim();if(!/^(iEV_|EV_CMD_)[A-Z]/.test(n))return'El nombre tiene que empezar con una letra.';if(ev(n))return'Ya existe un evento con ese nombre.';if(!desc)return'Falta la descripción.';
+ commit(()=>{S.model.events.push({id:Math.max(...S.model.events.map(e=>e.id))+1,name:n,desc});if(info.catalog.sensors[k])S.model.detectors.push(newDet(n,k));sel={e:n};tab='sel'});$('pane').scrollTop=0});
+ const f=()=>$('nH').textContent=info.catalog.sensors[$('nK').value]?'El umbral se ajusta después de crearlo.':$('nK').value==='cmd'?'Hay que agregarlo a mano en cmd_gate.c, crosscore_cmd.c y core1_main.c. Hasta entonces no ocurre.':'Hay que escribir en core1_main.c el código que lo emite. Hasta entonces no ocurre.';$('nK').onchange=f;f()}
+function dlgAction(k){form('Acción nueva',`<label class="f"><span>Nombre</span><input id="nN" maxlength="32" placeholder="brake_on_bubble" spellcheck="false" required></label><label class="f"><span>Descripción</span><input id="nD" maxlength="80" placeholder="Frena por aire en la línea" required></label><label class="f"><span>Primer bloque</span><select id="nB">${blockOpts()}</select><small>Se pueden agregar más después de crearla.</small></label>`,'Crear',()=>{
+ const n='act_'+$('nN').value.trim().toLowerCase().replace(/^act_/,'').replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,''),desc=$('nD').value.trim();if(!/^act_[a-z]/.test(n))return'El nombre tiene que empezar con una letra.';if(act(n))return'Ya existe una acción con ese nombre.';if(!desc)return'Falta la descripción.';
+ commit(()=>{S.model.actions.push({name:n,desc,steps:[newStep($('nB').value)]});if(k)rowBy(k).action=n;sel={a:n};tab='sel'})})}
+
+/* ---------- revisión ---------- */
+const diffHtml=t=>`<pre>${t.split('\n').slice(2).map(l=>`<div class="${l[0]==='+'?'add':l[0]==='-'?'rem':l[0]==='@'?'hunk':''}">${esc(l)||' '}</div>`).join('')}</pre>`;
+const payload=()=>({model:plain(S.model),layout:S.layout,revision:info.revision});
+async function review(){const d=$('rev'),b=$('rb'),f=$('rf'),shut='<button type="button" id="rQ">Seguir editando</button>',end=()=>{$('rQ').onclick=()=>d.close()};
+ b.innerHTML='<p>Generando el código y ejecutando los tests en una copia…</p>';f.innerHTML=shut;end();d.showModal();
+ let r;const P=payload();try{r=await api('review',P)}catch(e){b.innerHTML=`<div class="box flt">${esc(e.message).replace(/\n/g,'<br>')}</div>`;return}
+ const ch=changes(),nw=r.warnings.filter(x=>!baseWarn.has(x)),t=r.tests,beh=t?t.removed.length+t.added.length:0,ul=a=>`<ul class="p">${a.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
+ let h='';if(r.errors.length)h+=`<div class="box flt"><b class="err-t">Hay que resolver esto antes de aplicar</b>${ul(r.errors)}</div>`;
+ h+=`<h3>Qué cambiaste</h3>${ch.length?`<ul class="l">${ch.map(([k,x])=>`<li><b aria-hidden="true">${k}</b><div class="g">${esc(x)}</div></li>`).join('')}</ul>`:'<p>Nada.</p>'}`;
+ if(nw.length)h+=`<h3>Queda para resolver a mano</h3>${ul(nw)}`;
+ if(t){h+='<h3>Cómo cambia el comportamiento</h3>';if(!t.available)h+='<p>No se encontró gcc: no se ejecutaron los tests y sus referencias no se van a actualizar.</p>';
+  else if(!beh)h+='<p>Los tests dan los mismos resultados que antes.</p>';
+  else h+=`<p>Al ejecutar la tabla nueva, ${t.removed.length} resultados dejan de ocurrir y aparecen ${t.added.length}. Son órdenes al motor simuladas en la PC, no en el equipo.</p><pre>${[...t.removed.map(x=>['rem','- '+x]),...t.added.map(x=>['add','+ '+x])].map(([c,x])=>`<div class="${c}">${esc(x)}</div>`).join('')}</pre>`;
+  if(t.sim.length){const good=/^OK/.test(t.sim.at(-1));h+=`<h3>Simulación de Core 1</h3><p>${esc(t.sim.at(-1))}.${good?'':' No impide aplicar: un escenario puede fallar porque cambiaste a propósito lo que comprueba. Revisalo antes de seguir.'}</p>${good?'':`<pre>${t.sim.slice(0,-1).filter((x,i,a)=>/^ /.test(x)&&/FALLA|línea/.test(x)||/línea|FALLA/.test(a[i+1]||'')).map(x=>`<div>${esc(x)}</div>`).join('')}</pre>`}`}}
+ if(r.diffs?.length)h+=`<h3>Código</h3>${r.diffs.map(x=>`<details><summary>${esc(x.path)}</summary>${diffHtml(x.diff)}</details>`).join('')}`;
+ b.innerHTML=h;b.scrollTop=0;if(r.errors.length)return;
+ if(!r.diffs.length){f.innerHTML='<p>Los archivos ya están al día.</p>'+shut;return end()}
+ f.innerHTML=`<p>Se escriben ${r.diffs.length===1?'1 archivo':r.diffs.length+' archivos'}. No se hace ningún commit.</p>${shut}<button type="button" class="main" id="rA2">Aplicar al código</button>`;end();
+ $('rA2').onclick=async()=>{$('rA2').disabled=true;try{const x=await api('apply',{...P,ticket:r.ticket});const s=sel;start(x);if(s&&!s.r&&alive(s))sel=s;refresh();d.close();toast(`Aplicado: ${x.written.length===1?'1 archivo escrito':x.written.length+' archivos escritos'}. Falta compilar y probar en el equipo.`)}catch(e){f.innerHTML=`<p class="err-t">${esc(e.message)}</p>${shut}`;end()}}}
+
+/* ---------- simulación ---------- */
+let sim=null;
+const SPEEDS=[[1,'1×'],[10,'10×'],[100,'100×']],TRAVEL=84,PLUNGER=10;
+const CMDS=[['fsm_home,1500','Homing'],['fsm_search,1200','Buscar jeringa'],['dose','Dispensar'],['stop','Detener'],['fsm_occ_rel','Aliviar presión'],['fsm_resume','Reanudar'],['fsm_cont','Nueva dosis'],['fsm_search_eot','Ir al final'],['fsm_calibrate,800,800','Calibrar'],['fsm_reset','Reset']];
+/* Evento que cada comando produce en Core 1: sirve para avisar cuando la tabla no lo atiende */
+const CMD_EV={fsm_home:'HOME',fsm_search:'SEARCH_SYRINGE',fsm_dispense:'START_DISPENSE',fsm_occ_rel:'OCC_RELEASE',fsm_resume:'RESUME_DISPENSE',fsm_cont:'CONTINUE_DISPENSE',fsm_search_eot:'SEARCH_EOT',fsm_calibrate:'CALIBRATE',fsm_reset:'RESET'};
+const REASON={invalid_state:'cmd_gate lo rechaza en este estado',bad_format:'formato incorrecto',unknown_cmd:'comando desconocido',queue_full:'cola de comandos llena',err:'no disponible en la simulación'};
+const SWITCHES=[['occluded','Línea tapada (oclusión)'],['bubble','Aire en la línea'],['jam','Carro trabado'],['lsw_start','El switch de inicio no actúa'],['lsw_end','El switch de fin no actúa'],['uv_cp','TMC2209: tensión baja sostenida (UV_CP)']];
+const NUMS=[['force_v','Fuerza extra (V)',0,0,3.3],['vin_v','Alimentación (V)',24,0,30],['backlash_um','Holgura (µm)',15,0,500]];
+const fresh=o=>({set:{},log:[],seenS:new Set(),seenR:new Set(),last:null,run:false,speed:1,dose:[1000,100],full:false,...o});
+const fmt=(v,d=1)=>Number(v).toFixed(d).replace('.',',').replace('-','−');
+/* Fila del modelo que produjo un cambio. Globales primero, como fsm_dispatch() */
+const simRow=l=>l?.ev&&((l.from!=='ST_FAULT'&&S.model.global.find(r=>r.event===l.ev&&r.to===l.to))||S.model.transitions.find(r=>r.from===l.from&&r.event===l.ev&&r.to===l.to));
+
+async function simStart(){if(sim)return simStop();if(issues.errors.length){tab='is';pane();return toast('Hay errores en la FSM: corregilos para poder simularla.')}
+ $('bP').disabled=true;$('bP').textContent='Compilando…';const m=plain(S.model);
+ try{const x=await api('sim',{op:'start',model:m});if(x.errors){issues.errors=x.errors;tab='is';refresh();return}
+  sim=fresh({id:x.id,model:JSON.stringify(m)});sel=null;tab='sim';simTake(x);refresh();$('pane').scrollTop=0}
+ catch(e){toast(e.message.split('\n').slice(0,3).join(' '))}
+ finally{$('bP').disabled=false;simButton()}}
+function simStop(){const id=sim.id;sim=null;tab='sel';simButton();refresh();api('sim',{op:'stop',id}).catch(()=>{})}
+const simButton=()=>{$('bP').textContent=sim?'Cerrar simulación':'Simular';$('bP').setAttribute('aria-pressed',!!sim)};
+async function simRestart(){const old=sim,m=plain(S.model),same=JSON.stringify(m)===old.model;old.run=false;await old.chain;if(sim!==old)return;
+ if(!same&&issues.errors.length)return toast('Hay errores en la FSM: corregilos para poder simularla.');
+ try{const x=await api('sim',same&&!old.dead?{op:'restart',id:old.id}:{op:'start',model:m});if(x.errors)return toast(x.errors[0]);if(sim!==old)return api('sim',{op:'stop',id:x.id});
+  sim=fresh({id:x.id,model:JSON.stringify(m),speed:old.speed,dose:old.dose,full:old.full});simTake(x);refresh()}catch(e){simFail(old,e)}}
+function simFail(s,e){s.run=false;if(sim===s){s.dead=e.message;if(tab==='sim')pane();else toast(e.message)}}
+
+/* Un pedido a la vez, en orden: el reloj y los botones comparten la misma simulación */
+function simSend(orders,ms,until){const s=sim;if(!s||s.dead)return Promise.resolve();
+ return s.chain=(s.chain||Promise.resolve()).then(async()=>{if(sim!==s||s.dead)return;const x=await api('sim',{op:'step',id:s.id,orders,ms,until_change:!!until});if(sim===s)simTake(x);return x}).catch(e=>simFail(s,e))}
+function simTake(x){const s=sim,changed=x.items.some(i=>i.k==='fsm');s.now=x;s.seenS.add(x.state);
+ for(const i of x.items){let e=null;
+  if(i.k==='fsm'){s.last=i;s.seenS.add(i.from).add(i.to);const r=simRow(i);if(r)s.seenR.add(i.from+' '+rowKey(r));e={t:i.t,k:'fsm',from:i.from,to:i.to,ev:i.ev}}
+  else if(i.k==='cmd'){const c=i.text.split(',')[0].toLowerCase(),v=CMD_EV[c],ok=i.reason==='ok';e={t:i.t,k:'cmd',text:i.text,bad:ok?(v&&!x.items.some(f=>f.ev==='EV_CMD_'+v)?'aceptado, pero la FSM no hizo nada con él':''):REASON[i.reason]||i.reason}}
+  else{const m=/^@\s*([\d.]+)\s+(\S+)\s*: (.*)$/.exec(i.text);if(!m||/^(from=|src=|err=rejected)/.test(m[3]))continue;e={t:i.t,k:'log',tag:m[2],text:m[3],kind:m[2]+m[3].replace(/[\d.]+/g,'#')}}
+  const p=s.log.at(-1);if(e.k==='log'&&p?.k==='log'&&p.kind===e.kind&&p.tag[0]==='!'){Object.assign(p,{t:e.t,text:e.text,n:(p.n||1)+1});continue}
+  s.log.push(e)}
+ if(x.lost)s.log.push({t:x.t,k:'log',tag:'!SIM',text:`${x.lost} líneas de log omitidas`});
+ if(s.log.length>600)s.log.splice(0,s.log.length-600);
+ if(changed){simMark();reveal(x.state)}simPaint(x.items.length>0)}
+function simMark(){bind(cv,'.cur,.now',e=>e.classList.remove('cur','now'));if(!sim?.now)return;cv.querySelector(`.n[data-s="${sim.now.state}"]`)?.classList.add('cur');
+ const l=sim.last,r=simRow(l);if(!r)return;const from=cv.querySelector(`.n[data-s="${l.from}"] .ch[data-k="${r._k}"]`);
+ if(from)from.classList.add('now');else{bind(cv,`.e[data-ks~="${r._k}"]`,e=>e.classList.add('now'));bind(cv,`.el text[data-k="${r._k}"]`,e=>e.classList.add('now'))}}
+async function simPlay(){const s=sim;s.run=!s.run;simPaint();if(!s.run||s.loop)return;s.loop=true;let t=performance.now();
+ while(sim===s&&s.run&&!s.dead){const n=performance.now(),dt=Math.min(n-t,400);t=n;await simSend([],Math.max(10,Math.round(dt*s.speed)),false);await new Promise(f=>setTimeout(f,Math.max(20,100-(performance.now()-n))))}s.loop=false}
+async function simNext(){const s=sim;s.run=false;simPaint();const x=await simSend([],600000,true);if(x&&!x.items.some(i=>i.k==='fsm'&&i.from!==i.to))toast('No cambió de estado en 10 minutos simulados.')}
+const simCmd=t=>simSend([['cmd',t]],20,false);
+const simSet=(k,v)=>{sim.set[k]=v;simSend([['set',k,v]],0)};
+
+function paneSim(){const s=sim,v=k=>s.set[k];
+ return`<h2 id="sS"></h2><p id="sD" class="mut"></p>${s.dead?`<div class="box flt">${esc(s.dead)}</div>`:''}${s.model!==JSON.stringify(plain(S.model))?'<div class="box cal"><b>La FSM cambió</b> desde que empezó la simulación. Reiniciala para probar los cambios.</div>':''}
+ <div class="bar"><button type="button" id="sP" class="main"></button><button type="button" id="sN">Hasta el próximo cambio</button></div>
+ <div class="bar"><select id="sV" aria-label="Velocidad">${SPEEDS.map(([k,t])=>opt(k,t,s.speed)).join('')}</select><button type="button" id="sR">Reiniciar</button><span class="clk" id="sC"></span></div>
+ <svg id="sT" viewBox="0 0 368 66" role="img" aria-label="Posición del carro"><rect class="sy" id="tS" y="20" height="22"/><path class="rail" d="M14 48H354"/><path class="lim" id="tA" d="M${tx(0)} 38V58"/><path class="lim" id="tB" d="M${tx(TRAVEL)} 38V58"/><path class="car" id="tC" d="M0 14H-12V48H0z"/><text x="2" y="10">Inicio</text><text x="366" y="10" text-anchor="end">Fin</text></svg>
+ <div class="val" id="sX"></div>
+ <h3>Comandos</h3><div class="cmds">${CMDS.map(([c,t])=>`<button type="button" data-c="${c}"${c==='stop'?' class="del"':''}>${t}</button>`).join('')}</div><p id="sM" class="err-t" role="status" style="margin:8px 0 0"></p>
+ <div class="two"><label class="f"><span>Dosis (µm)</span><input type="number" step="any" id="sA" value="${s.dose[0]}"></label><label class="f"><span>Velocidad (µm/s)</span><input type="number" step="any" id="sB" value="${s.dose[1]}"></label></div>
+ <form id="sF" class="f"><span>Otro comando de la consola serie</span><div style="display:flex;gap:6px"><input id="sI" style="flex:1" maxlength="200" placeholder="nsteps,1000,2000" spellcheck="false" autocomplete="off" aria-label="Comando"><button>Enviar</button></div></form>
+ <h3>Fallas y sensores</h3>${SWITCHES.map(([k,t])=>`<label class="ck"><input type="checkbox" data-q="${k}"${v(k)?' checked':''}>${t}</label>`).join('')}
+ <label class="f"><span>Encoder</span><select data-q="encoder">${[['0','Normal'],['1','Sin señal'],['2','Un solo canal']].map(([k,t])=>opt(k,t,String(v('encoder')||0))).join('')}</select></label>
+ <div class="val">${NUMS.map(([k,t,d,a,b])=>`<label class="f"><span>${t}</span><input type="number" step="any" min="${a}" max="${b}" data-q="${k}" value="${v(k)??d}"></label>`).join('')}</div>
+ <div class="acts"><button type="button" id="sE">Error del TMC2209 (DRV_ERR)</button></div>
+ <h3>Registro</h3><label class="ck"><input type="checkbox" id="sG"${s.full?' checked':''}>Mostrar todo el log del equipo</label><ul id="sL"></ul><p class="mut" style="margin-top:10px"><small id="sK"></small></p>
+ <p class="mut"><small>Ejecuta el código real de Core 1, el parser de comandos y cmd_gate. El motor, el encoder y los sensores son un modelo simple: no reemplaza la prueba en el equipo.</small></p>`}
+const tx=mm=>24+Math.min(TRAVEL+1.5,Math.max(-1.5,mm))*(320/TRAVEL);
+function simPaint(log=true){const s=sim;if(!s||tab!=='sim'||!$('sS'))return;const x=s.now,l=s.last,put=(i,t)=>{const e=$(i);if(e.textContent!==t)e.textContent=t};
+ put('sS',short(x.state));$('sS').className='to '+colorOf(x.state);
+ put('sD',(st(x.state)?.desc||'')+'. '+(l?.to===x.state?l.ev?`Llegó desde ${short(l.from)} por ${short(l.ev)}.`:`Llegó desde ${short(l.from)} por un comando que no pasa por la tabla.`:''));
+ put('sP',s.run?'Pausar':'Correr');put('sC',fmt(x.t/1000)+' s');$('sP').disabled=$('sN').disabled=!!s.dead;
+ $('tC').setAttribute('transform',`translate(${tx(x.x/1000)} 0)`);$('tS').setAttribute('x',tx(x.plunger/1000));$('tS').setAttribute('width',Math.max(0,tx(TRAVEL)-tx(x.plunger/1000)));
+ $('tA').classList.toggle('on',!!x.lsw[0]);$('tB').classList.toggle('on',!!x.lsw[1]);
+ const R=[['Carro',fmt(x.x/1000,2)+' mm'],['Según el encoder',fmt(x.enc_x/1000,2)+' mm'],['Motor',x.moving?fmt(x.v,Math.abs(x.v)<10?2:0)+' µm/s':'detenido'],['Dosis entregada',x.target?`${fmt(x.dose,0)} de ${fmt(x.target,0)} µm`:'—'],['Fuerza',fmt(x.force,2)+' V'],['Plazo',x.deadline>=0?fmt(x.deadline)+' s':'—']];
+ $('sX').innerHTML=R.map(([k,v])=>`<div>${k}<b>${v}</b></div>`).join('');
+ if(!log)return;const cm=s.log.findLast(e=>e.k==='cmd');put('sM',cm?.bad?`${cm.text}: ${cm.bad}.`:'');
+ const L=s.log.filter(e=>e.k!=='log'||s.full||(e.tag[0]==='!')).slice(-200).reverse();
+ $('sL').innerHTML=L.length?L.map(e=>{const T=`<time>${fmt(e.t/1000)}</time>`;
+  if(e.k==='fsm'){const r=simRow(e);return`<li>${T}<div><b class="nm">${esc(short(e.from))} → <span class="to ${colorOf(e.to)}">${esc(short(e.to))}</span></b><br>${r?`<button type="button" class="link" data-lr="${r._k}">${esc(short(e.ev))}</button>`:e.ev?esc(short(e.ev)):'<span class="mut">sin pasar por la tabla</span>'}</div></li>`}
+  if(e.k==='cmd')return`<li>${T}<div><code>${esc(e.text)}</code>${e.bad?`<br><span class="bad">${esc(e.bad)}</span>`:''}</div></li>`;
+  return`<li class="lg${e.tag[0]==='!'?' bad':''}">${T}<div><code>${esc(e.tag)}</code> ${esc(e.text)}${e.n>1?` <b>×${e.n}</b>`:''}</div></li>`}).join(''):'<li class="mut">Mandá un comando, por ejemplo Homing.</li>';
+ const total=S.model.transitions.length+S.model.global.length,rows=new Set([...s.seenR].map(k=>k.slice(k.indexOf(' ')+1)));
+ put('sK',`En esta simulación pasaste por ${s.seenS.size} de ${S.model.states.length} estados y ${rows.size} de ${total} transiciones.`)}
+function bindSim(p){const dose=()=>`fsm_dispense,${sim.dose[0]},${sim.dose[1]}`;
+ $('sP').onclick=simPlay;$('sN').onclick=simNext;$('sR').onclick=simRestart;$('sV').onchange=e=>sim.speed=+e.target.value;
+ bind(p,'[data-c]',b=>b.onclick=()=>simCmd(b.dataset.c==='dose'?dose():b.dataset.c));
+ $('sA').onchange=e=>sim.dose[0]=readNum(e.target,sim.dose[0]);$('sB').onchange=e=>sim.dose[1]=readNum(e.target,sim.dose[1]);
+ $('sF').onsubmit=e=>{e.preventDefault();const v=$('sI').value.trim();if(v){simCmd(v);$('sI').value=''}};
+ bind(p,'[data-q]',i=>i.onchange=()=>simSet(i.dataset.q,i.type==='checkbox'?+i.checked:readNum(i,0)));
+ $('sE').onclick=()=>simSend([['set','drv_err',1]],20);$('sG').onchange=e=>{sim.full=e.target.checked;simPaint()};
+ $('sL').onclick=e=>{const b=e.target.closest('[data-lr]');if(b)pick({r:+b.dataset.lr})};simPaint()}
+
+/* ---------- interacción ---------- */
+function pick(s,keep){sel=s;if(!keep)tab='sel';$('pane').scrollTop=0;refresh()}
+function reveal(n){const p=pos[n],c=$('cv');if(!p)return;const x=p.x*zoom,y=p.y*zoom,w=p.w*zoom,h=p.h*zoom;if(x<c.scrollLeft||x+w>c.scrollLeft+c.clientWidth)c.scrollLeft=x+w/2-c.clientWidth/2;if(y<c.scrollTop||y+h>c.scrollTop+c.clientHeight)c.scrollTop=y+h/2-c.clientHeight/2}
+const pt=e=>{const r=$('d').getBoundingClientRect();return[(e.clientX-r.left)/zoom,(e.clientY-r.top)/zoom]};
+let drag=null;const cv=$('cv');
+cv.addEventListener('pointerdown',e=>{if(e.button)return;const n=e.target.closest('.n');if(!n)return;const plug=e.target.closest('.plug'),p=pos[n.dataset.s];drag={n:n.dataset.s,el:n,plug,at:pt(e),x:p.x,y:p.y,moved:false,id:e.pointerId};if(plug)e.preventDefault()});
+addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;const[x,y]=pt(e),dx=x-drag.at[0],dy=y-drag.at[1];if(!drag.moved&&Math.hypot(dx,dy)*zoom<5)return;
+ if(!drag.moved){drag.moved=true;getSelection()?.removeAllRanges()}e.preventDefault();
+ if(drag.plug){const p=pos[drag.n];$('wire').setAttribute('d',`M${p.x+p.w} ${p.y+30}L${x} ${y}`);const o=nodeAt(x,y);bind(cv,'.n',g=>g.classList.toggle('over',g.dataset.s===o))}
+ else{drag.nx=Math.max(30,snap(drag.x+dx));drag.ny=Math.max(30,snap(drag.y+dy));drag.el.classList.add('drag');drag.el.setAttribute('transform',`translate(${drag.nx} ${drag.ny})`)}});
+const nodeAt=(x,y)=>Object.keys(pos).find(n=>{const p=pos[n];return x>=p.x&&x<=p.x+p.w&&y>=p.y&&y<=p.y+p.h});
+addEventListener('pointerup',e=>{const g=drag;if(!g||e.pointerId!==g.id)return;drag=null;if(!g.moved)return;skip=true;setTimeout(()=>skip=false);
+ if(g.plug){const o=nodeAt(...pt(e));draw();if(o)dlgRow(g.n,o);return}
+ const b={x:g.nx,y:g.ny,w:W,h:pos[g.n].h},o=Object.keys(pos).find(n=>n!==g.n&&hits(b,pos[n],G));if(o){draw();return toast(`Queda encima de ${short(o)}. Volvió a su lugar.`)}
+ if(g.nx===g.x&&g.ny===g.y)return draw();commit(()=>Object.assign(S.layout.states[g.n],{x:g.nx,y:g.ny}))});
+addEventListener('pointercancel',()=>{if(drag){drag=null;draw()}});
+let skip=false;
+cv.addEventListener('click',e=>{if(skip)return;const k=e.target.closest('[data-k]'),n=e.target.closest('.n');if(k)return pick({r:+k.dataset.k});if(n)return pick({s:n.dataset.s});if(e.target.closest('[data-ext]'))return toast('Lo hace core1_main.c sin pasar por la tabla: no se edita acá.');if(sel)pick(null);
+ if(e.detail===2){const[x,y]=pt(e);dlgState([Math.max(30,x-105),Math.max(30,y-30)])}});
+cv.addEventListener('keydown',e=>{const n=e.target.closest('.n');if(!n)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();pick({s:n.dataset.s})}
+ const d={ArrowLeft:[-G,0],ArrowRight:[G,0],ArrowUp:[0,-G],ArrowDown:[0,G]}[e.key];if(d&&e.altKey){e.preventDefault();const s=n.dataset.s,p=pos[s],b={...p,x:Math.max(30,p.x+d[0]),y:Math.max(30,p.y+d[1])};if(!Object.keys(pos).some(o=>o!==s&&hits(b,pos[o],G)))commit(()=>Object.assign(S.layout.states[s],{x:b.x,y:b.y}))}});
+addEventListener('keydown',e=>{if(!S||document.querySelector('dialog[open]'))return;const typing=/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName),c=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();if(typing)return;
+ if(c&&k==='z'&&!e.shiftKey){e.preventDefault();step(undo,redo)}else if(c&&(k==='y'||k==='z')){e.preventDefault();step(redo,undo)}
+ else if(k==='delete'&&(sel?.r||sel?.s)){e.preventDefault();sel.r?delRow(sel.r):delState(sel.s)}else if(k==='escape'&&sel)pick(null)});
+const setZoom=z=>{const c=cv,ox=(c.scrollLeft+c.clientWidth/2)/zoom,oy=(c.scrollTop+c.clientHeight/2)/zoom;zoom=Math.min(2,Math.max(.3,z));draw();c.scrollLeft=ox*zoom-c.clientWidth/2;c.scrollTop=oy*zoom-c.clientHeight/2};
+const fit=()=>{const v=$('d').viewBox.baseVal;setZoom(Math.min(cv.clientWidth/v.width,cv.clientHeight/v.height)*.995)};
+cv.addEventListener('wheel',e=>{if(e.ctrlKey){e.preventDefault();setZoom(zoom*(e.deltaY<0?1.1:1/1.1))}},{passive:false});
+$('zI').onclick=()=>setZoom(zoom*1.2);$('zO').onclick=()=>setZoom(zoom/1.2);$('zF').onclick=fit;
+$('bS').onclick=()=>dlgState();$('bT').onclick=()=>dlgRow(sel?.s);$('bE').onclick=dlgEvent;$('bU').onclick=()=>step(undo,redo);$('bR').onclick=()=>step(redo,undo);$('bA').onclick=review;$('bP').onclick=simStart;
+addEventListener('pagehide',()=>{if(sim)fetch('/api/sim',{method:'POST',keepalive:true,headers:{'X-Token':TOKEN,'Content-Type':'application/json'},body:JSON.stringify({op:'stop',id:sim.id})}).catch(()=>{})});
+addEventListener('beforeunload',e=>{if(S&&changes().length)e.preventDefault()});
+
+function refresh(soft){draw();const a=document.activeElement;if(!(soft&&$('pane').contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))){const y=$('pane').scrollTop;pane();$('pane').scrollTop=y}
+ const n=changes().length,e=issues.errors.length;$('stat').innerHTML=(e?`<span class="err-t">${e===1?'1 error':e+' errores'}</span> · `:'')+(n?`${n===1?'1 cambio':n+' cambios'} sin aplicar`:info.stale?'El código no está al día con fsm.json':'Sin cambios');
+ $('bU').disabled=!undo.length;$('bR').disabled=!redo.length;$('bA').disabled=!n&&!info.stale}
+function start(r){info=r;base=clone({model:r.model,layout:r.layout});S=clone(base);tag(S.model);place();base.layout=clone(S.layout);undo=[];redo=[];sel=null;issues={errors:r.errors,warnings:r.warnings};baseWarn=new Set(r.warnings)}
+api('load').then(r=>{start(r);refresh();const v=$('d').viewBox.baseVal;setZoom(Math.min(1,Math.max(.62,cv.clientWidth/v.width)));cv.scrollTop=cv.scrollLeft=0}).catch(e=>{$('pane').innerHTML=`<div class="box flt">${esc(e.message)}</div>`});
+</script></body></html>

@@ -43,7 +43,8 @@ src/                    ← .c del firmware
   main.c                ← entry: system_queues_init() → lanza Core 1 → arranca FreeRTOS
   core0_main.c          ← creación de tareas FreeRTOS, CLI, Wi-Fi, TFT, SysMon
   core1_main.c          ← loop baremetal: polling sensores/LSW, inyección de eventos, FSM
-  fsm_table.c           ← FSM table-driven de Core 1 (GLOBAL[] + TRANSITIONS[] + policy)
+  fsm_table.c           ← FSM table-driven de Core 1 (actions, guards, dispatcher y policy)
+  fsm_detect.c          ← sensores → eventos de la FSM, según los detectores de fsm.json
   cmd_dispatcher.c      ← parser único de comandos string (CLI/MQTT/HMI)
   cmd_gate.c            ← validación FSM de acciones de bomba (único acceso a Core 1)
   crosscore_cmd.c       ← cola de comandos Core 0 → Core 1 (queue_t del SDK)
@@ -59,6 +60,7 @@ src/                    ← .c del firmware
   config_manager.c      ← persistencia SystemConfig_t en flash (magic + checksum)
   syringe_pump_api.c    ← modelo clínico: PumpContext_t, conversión mL/h ↔ um/s
   closed_loop.c         ← corrección de posición por encoder durante dispensado
+  encoder_watch.c       ← Layer 2: detecta que el encoder no acompaña al motor (lógica pura)
   ui_state.c / ui_events.c ← estado compartido y eventos de la UI TFT
   ui_actions.c          ← callbacks de la UI (EEZ) → cmd_dispatch_string()
   ModuloTFT.c, display_driver.c, touch_driver.c, encoder_driver.c ← hardware de la UI
@@ -69,6 +71,7 @@ src/                    ← .c del firmware
   power_logic.c         ← umbrales de batería y pulsador (lógica pura, testeable en host)
   test_modes.c          ← modos de prueba de banco
 headers/                ← TODOS los .h del firmware (no hay headers en src/)
+  fsm_states.h, fsm_rows.h, fsm_detectors.h, fsm_actions.h ← GENERADOS desde tools/fsm_gen/fsm.json
   system_events.h       ← SystemEventID_t, DTOs, SystemEvent_t, CORE1_EMIT
   system_queues.h       ← colas + CORE0_EMIT
   system_config.h       ← constantes de hardware y clínicas (#define centralizados)
@@ -80,7 +83,8 @@ lib/
 ui/                     ← código generado por EEZ Studio
 eez/, lvgl/, freertos/  ← librerías
 ai_comm/                ← contexto, contratos, pinout y TODO (leer primero)
-tools/fsm_test/         ← auditoría y test golden de la FSM, compilables en host (sin Pico SDK)
+tools/fsm_gen/          ← fsm.json (única fuente de estados, transiciones y detectores), su generador y el editor visual
+tools/fsm_test/         ← tests de la FSM y simulación de Core 1, compilables en host (sin Pico SDK)
 tools/power_test/       ← test de la lógica de energía, compilable en host
 docker/                 ← mosquitto + Node-RED + simulador (desarrollo offline)
 nodered/                ← pump_simulator.py (los flows están en docker/)
@@ -119,7 +123,8 @@ y recibe comandos por cola no-bloqueante.
 ## 4. Core 1 — FSM table-driven (`fsm_table.c`)
 
 La FSM de movimiento **no es un switch**: son dos tablas de transiciones + una política
-por defecto. Estados y eventos en `headers/core1_main.h` (`Core1State_t`, `Core1Event_t`).
+por defecto. Estados, eventos y filas se definen en `tools/fsm_gen/fsm.json`; `fsm_gen.py` los valida y
+genera `fsm_states.h`, `fsm_rows.h`, `fsm_detectors.h` y `fsm_actions.h` (ver `tools/fsm_gen/README.md`).
 
 ```
 fsm_dispatch(ctx, state, event):
@@ -142,10 +147,20 @@ fsm_dispatch(ctx, state, event):
   frenado en LSW (BRAKING_LSW_START/END), SEARCHING_EOT/END_OF_TRAVEL, y ST_FAULT.
 - **Capas de detección de falla (safety):**
   - *Layer 1* — completitud espacial: LSW físicos delimitan el recorrido.
-  - *Layer 2* — stall por encoder: cuenta sin cambio con DMA activo → `iEV_ENCODER_STALL`.
+  - *Layer 2* — el encoder no acompaña al motor (`encoder_watch.c`) → `iEV_ENCODER_STALL`. La ventana se mide en
+    distancia (25 µm al arrancar, 5 µm en marcha) para que valga a cualquier caudal. Se arma desde el inicio del
+    movimiento y exige avance real: con un solo canal la cuenta oscila y no cuenta como avance. La corrección de
+    lazo cerrado emite el mismo evento si falta más de la mitad del recorrido: repetirlo duplicaría la dosis.
   - *Layer 3* — deadline derivado: `deadline_ms = K × t_nominal + piso`; vencido → `iEV_TIMEOUT`.
   - **StallGuard del TMC2209 NO es mecanismo de seguridad** (poco confiable a baja
     velocidad); queda solo como telemetría diagnóstica opcional.
+- **Error del TMC2209** (`drv_err` / `uv_cp`): `core1_main.c` despacha `iEV_ENCODER_FAULT` apenas lee GSTAT → `ST_FAULT`, y
+  emite `EV_ALARM_DRV_FAULT`.
+- **Sensores (`fsm_detect.c`):** los detectores de `fsm.json` convierten fuerza, burbuja, alimentación, posición y tiempo en
+  eventos. Se evalúan solo en los estados con una transición para ese evento. Prioridad dentro de un ciclo: final de
+  carrera, sensor, comando. Los finales de carrera, el encoder y el TMC2209 no son detectores: quedan en `core1_main.c`.
+- **Actions por bloques:** las que tienen `steps` en `fsm.json` se generan en `fsm_actions.h` y llaman a los `do_*` de
+  `fsm_table.c`. Las demás se escriben a mano.
 - **Dead-time de reversa en LSW:** tras frenar contra un final de carrera, el release
   en dirección opuesta se difiere `LSW_REVERSAL_DEAD_TIME_MS` (200 ms) vía
   `fsm_service_release_deadtime()`; se auto-cancela si la FSM sale del estado RELEASING.
@@ -243,14 +258,16 @@ Reglas del pipeline:
   Mantiene un espejo del estado FSM (`s_fsm_state`) actualizado **exclusivamente** por
   el broker al recibir `EV_APP_FSM_STATE`.
 - **STOP / STOP_IMM nunca se validan contra el estado FSM** (invariante de seguridad);
-  se chequean primero en el dispatcher (`stop_imm` antes que `stop` por el prefijo).
+  se chequean primero en el dispatcher (`stop_imm` antes que `stop` por el prefijo). Ambos encolan
+  `CMD_STOP_IMMEDIATE`; `CMD_STOP_MOTOR` (con rampa) solo lo usa `Pump_Stop()`. En Core 1 los dos descartan los
+  movimientos pedidos antes, la calibración y el plazo pendientes, y la salida automática del final de carrera.
 - Comandos de bajo nivel (`home_start`, `nsteps`, fallback `target,vel`) y de
   configuración/red bypasean el gate — son para banco de pruebas, no para operación clínica.
 - Para agregar una **nueva interfaz** (ej. BLE): crear su consumer/parser y terminar en
   `cmd_dispatch_string()` o `cmd_gate_execute()`. Nada más.
 - Para agregar una **nueva acción FSM**: valor en `PumpAction_t` → case con validación en
   `cmd_gate_execute()` → `cmd_send_*()` en `crosscore_cmd.c/.h` → evento `EV_CMD_*` en
-  `Core1Event_t` → filas en la tabla FSM → actualizar golden test y auditoría.
+  `fsm.json` → filas en `fsm.json` → `fsm_gen.py` → actualizar los tests de la FSM.
 
 ---
 
@@ -294,8 +311,9 @@ Payloads de comandos = los mismos strings de la CLI (ver tabla del README).
    consumers de interfaz.
 5. **STOP siempre se acepta**: ningún cambio puede condicionar STOP/STOP_IMM al estado FSM.
 6. **La FSM se modifica solo por tablas** (`GLOBAL[]`, `TRANSITIONS[]`,
-   `fsm_default_policy()`), nunca reintroduciendo switches. Tras cualquier cambio:
-   la auditoría y el golden test (`tools/fsm_test`) deben actualizarse y pasar.
+   `fsm_default_policy()`), nunca reintroduciendo switches. Las tablas se editan en
+   `tools/fsm_gen/fsm.json`, no en los headers generados. Tras cualquier cambio: los tests de
+   `tools/fsm_test` deben actualizarse y pasar.
 7. **Las actions/guards de la FSM no tocan hardware directamente**: leen/escriben
    `FsmCtx_t`; `core1_main.c` es quien puebla el ctx y toca PIO/DMA.
 8. **`sizeof(SystemEvent_t) ≤ 64`** — al agregar un DTO, respetar el `_Static_assert`.
@@ -336,19 +354,38 @@ cd tools/fsm_test
 gcc -Wall -Wextra -Istubs -I../../headers -I../../lib/tmc2209 -o test_audit test_fsm_audit.c -lm && ./test_audit
 ```
 
-**Golden test de la FSM** (`tools/fsm_test/`): verifica en host cada transición de la tabla de
-referencia `fsm_golden.h` contra una réplica del switch anterior. **Todavía no compila
-`fsm_table.c`**, así que no detecta errores en las tablas reales (ver `TODO_notes.txt`, sección 0).
-Corre en Windows/Linux/Mac:
+**Comportamiento de la FSM** (`tools/fsm_test/test_fsm_dispatch.c`): ejecuta el `fsm_dispatch()` real para
+cada estado, evento y combinación de condiciones, y compara destino, órdenes al motor y cambios de contexto
+con `fsm_expected.txt`. Si el cambio es intencional, `./test_dispatch --update` y revisar el diff.
+
+```bash
+cd tools/fsm_test
+gcc -Wall -Wextra -Istubs -I../../headers -I../../lib/tmc2209 -o test_dispatch test_fsm_dispatch.c -lm && ./test_dispatch
+```
+
+**Golden test de la FSM** (`tools/fsm_test/`): compara `fsm_golden.h` con una réplica del switch
+anterior. No compila `fsm_table.c`; las tablas reales las cubren los dos tests anteriores.
 
 ```bash
 cd tools/fsm_test
 gcc -Wall -Wextra -o test_golden test_fsm_golden.c && ./test_golden
 ```
 
-Ambos son obligatorios tras cualquier cambio en `fsm_table.c`, `core1_main.h` (estados/eventos) o
-la lógica de guards. Al agregar estados/eventos: extender `fsm_golden.h` y la
-clasificación de `fsm_default_policy()` en el mismo commit.
+**Detectores** (`test_fsm_detect.c`) y **simulación de Core 1** (`test_core1_sim.c`): el primero prueba `fsm_detect.c` con
+una tabla propia. La segunda ejecuta el `core1_main()` real con motor, encoder, sensores y TMC2209 simulados, y comprueba
+la dosis entregada, la reacción a fallas y que STOP deje el motor detenido. Si cambia un flujo a propósito, actualizar sus
+escenarios. El modelo del equipo está en `core1_plant.h`; lo comparte `core1_live.c`, la simulación interactiva del editor.
+
+```bash
+cd tools/fsm_test
+gcc -Wall -Wextra -Istubs -I../../headers -I../../lib/tmc2209 -o test_detect test_fsm_detect.c && ./test_detect
+gcc -Wall -Wextra -DENABLE_FSM_TABLE -Istubs -I../../headers -I../../lib/tmc2209 -o test_sim test_core1_sim.c \
+  ../../src/{core1_main,fsm_table,fsm_detect,closed_loop,encoder_watch,crosscore_logger}.c -lm && ./test_sim
+```
+
+Los cinco son obligatorios tras cualquier cambio en `fsm.json`, `fsm_table.c` o `core1_main.c`, junto con
+`python3 tools/fsm_gen/fsm_gen.py --check`. Si se tocan las validaciones del generador:
+`python3 tools/fsm_gen/test_fsm_gen.py`; si se toca el editor, `python3 tools/fsm_gen/test_fsm_editor.py`.
 
 **Test de la lógica de energía** (`tools/power_test/`), obligatorio al tocar `power_logic.c` o sus
 umbrales en `system_config.h`:
@@ -364,8 +401,8 @@ gcc -Wall -Wextra -I../../headers -o test_power test_power_logic.c ../../src/pow
 Mosquitto + Node-RED + simulador Python (`bj-deadbeef`). Ver sección Docker del
 `MQTT_CONTRACT.md` y `docker/flows_bomba.json`.
 
-No hay CI configurado: el criterio de "verde" es build limpio del firmware + golden test
-y auditoría de la FSM pasando.
+No hay CI configurado: el criterio de "verde" es build limpio del firmware + tests
+de la FSM pasando.
 
 ---
 

@@ -37,22 +37,25 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-25)
       rechazo por motor en marcha.
     - Son 17 filtros para 16 bits: 'TST' compartiría el de 'DBG'.
     - Actualizar 'MEMORY_CONTRACT.md' en el mismo cambio.
-[ ] El test golden no prueba 'fsm_table.c' (visto el 2026-12-25): compara la tabla de
-    referencia contra 'simulate_switch()', una copia del switch viejo. Un error en las
-    tablas reales no lo hace fallar. Falta el modo '--new' con 'fsm_dispatch()'; los
-    'stubs/' de la auditoría ya permiten compilarlo en la PC.
-[ ] FSM de Core 1: defectos vistos al trazarla (2026-12-25, por lectura, sin probar en el equipo):
-    - Encoder sin señal desde el inicio: la detección de atasco (Layer 2, 'core1_main.c')
-      se arma recién con el primer cambio de cuenta y nunca salta. Al terminar, la corrección
-      de lazo cerrado cree que falta todo y repite el movimiento: posible DOBLE DOSIS.
-    - Error del TMC2209 (DRV_ERR/UV_CP): 'iEV_ENCODER_FAULT' se asigna después de
-      'fsm_dispatch()' y se borra al iniciar el ciclo siguiente. El motor no se detiene.
-    - Caudal muy bajo: 'ENCODER_STALL_WINDOW_MS' (300 ms) es menor que el tiempo entre
-      cuentas por debajo de ~1,9 um/s (~1,9 mL/h con 20 mL): termina en ST_FAULT.
-      El comentario de 'system_config.h' también está mal: 300 um/s son ~535 cuentas/s.
-    - STOP no limpia 'is_calibrating': tras cortar una calibración, el siguiente 'fsm_home'
-      sigue a ST_CALIB_SEEK_END y avanza hacia el otro extremo.
-    - STOP no limpia 'deadline_active': al vencer el plazo, ST_UNHOMED pasa solo a ST_FAULT.
+[ ] Decidir si se retira el test golden (visto el 2026-12-25): compara 'fsm_golden.h' con una
+    copia del switch viejo y no prueba 'fsm_table.c'. Ya lo cubre 'test_fsm_dispatch.c', que
+    ejecuta las tablas reales.
+[ ] FSM de Core 1: defectos vistos al trazarla (2026-12-25, sin probar en el equipo):
+    - 'nsteps' con cantidad negativa avanza en lugar de retroceder (reproducido en simulación;
+      postergado por decisión del usuario):
+      'CMD_MOVE_NSTEPS' pasa el valor absoluto y 'tmc2209_send_nsteps_at_freq()' fija el
+      sentido por el signo. Lo mismo con un movimiento hacia atrás de menos de 100
+      micropasos en 'tmc2209_move_linear_um_dma()': '-10,1000' avanza. Arreglo: pasar la
+      cantidad con signo en los dos lugares. Además el final de carrera se vigila según el
+      sentido, así que también cambia cuál protege.
+    - Avisos falsos de velocidad ('!MTR warn=speed') a caudal bajo, hasta 10 por segundo
+      (medido en simulación a 20 y a 1,5 um/s): en 100 ms entran muy pocos pulsos de encoder para la
+      tolerancia de 15 %. Llenan el log y la cola de eventos. Medir en una ventana de
+      distancia, como 'encoder_watch.c'.
+    - Un comando que llega en el mismo ciclo (10 ms) que un evento de sensor o el final de un
+      movimiento se pierde, aunque 'cmd_gate' ya respondió OK.
+    - Si el TMC2209 deja de responder por UART en marcha, 'tmc2209_read_register()' devuelve 0:
+      se lee como "sin fallas". Falta detectar la pérdida de comunicación.
     - ST_SET_NEW_DISPENSE sin salida normal: 'cmd_gate' rechaza 'fsm_dispense' ahí y la tabla
       no atiende 'fsm_reset'. Solo se sale con STOP o un movimiento de banco.
     - 'cmd_gate' acepta y responde OK a comandos que la tabla ignora: 'fsm_search_eot' en
@@ -68,6 +71,10 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-25)
       punto puede no bajar del umbral y terminar en ST_FAULT. Definir valores con ensayos.
     - 'config_set_adc_thresholds()' acepta cualquier valor positivo: con más de 3,3 V la
       oclusión no se detecta nunca. Tampoco exige alivio < oclusión.
+    - LSW_END durante ST_DISPENSING: frena, retrocede hasta soltar el switch y queda en
+      ST_END_OF_TRAVEL con la dosis incompleta. No sale alarma (falta emitir 'EV_ALARM_EOT'),
+      no se informa lo que faltó y no se puede reanudar. Lo mismo desde OCCLUSION_STOPPING,
+      donde además se pierde el alivio de presión.
     - 'fsm_default_policy()' devuelve siempre POL_IGNORE y POL_ILLEGAL no lleva a ST_FAULT:
       una transición ilegal se ignora y 'err=illegal' nunca se imprime. La auditoría
       ('test_fsm_audit.c') detecta filas agregadas o quitadas, no si falta alguna.
@@ -113,7 +120,7 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-25)
     - Pausa clínica: detiene el motor y conserva la sesión, el volumen infundido
       y el remanente para reanudar. Hoy no existe: la única pausa de la FSM es
       'ST_OCCLUSION_PAUSED', y STOP lleva a 'ST_UNHOMED'.
-    - Agregarlo por tabla, con auditoría de cobertura y golden test actualizados.
+    - Agregarlo en 'tools/fsm_gen/fsm.json', con los tests de la FSM actualizados.
     - Resuelve la pausa desde la TFT (sección 0) y 'pump_pause' / 'pump_resume'.
 
 [ ] KVO configurable y previo a infusión
@@ -178,6 +185,9 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-25)
 [ ] Integración de Alarma de Burbujas en FSM de Core 1
     - Estado actual: El detector óptico (GP27 / ADC1) ya muestrea con
       filtro debounce y emite 'EV_ALARM_BUBBLE' hacia el broker EDA.
+    - El editor de la FSM ya permite armarlo sin escribir C: evento con el sensor de burbuja,
+      acción por bloques y estado de parada (simulado así el 2026-12-25). Faltan definir el
+      comportamiento clínico y los cambios a mano en 'cmd_gate', MQTT y dashboard.
     - Falta: Que la FSM de Core 1 capture 'iEV_BUBBLE_DETECTED' y realice
       una transición a un estado de parada segura ('ST_PAUSED' o 'ST_FAULT')
       deteniendo inmediatamente el motor para proteger al paciente.
@@ -191,7 +201,16 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-25)
     - Sensor óptico de burbujas: detectar desconexión vs presencia de aire.
     - Finales de carrera (LSW): validación de switches trabados/pegados
       cuando el carro está lejos de los extremos.
-    - Encoder: distinguir encoder desconectado vs motor mecánicamente trabado.
+    - Encoder: distinguir encoder desconectado vs motor mecánicamente trabado. Hoy los dos
+      terminan en ST_FAULT con 'err=stall' o 'err=encoder', sin alarma propia.
+[ ] Validar en el equipo la vigilancia del encoder y del TMC2209 (hecha el 2026-12-25, solo simulada):
+    - 'ENCODER_WATCH_START_UM' (25 um) tiene que superar la holgura real de la reductora; si no,
+      un arranque tras invertir el sentido termina en ST_FAULT. Medir a caudal bajo.
+    - Desconectar el encoder, y un solo canal, durante una dosis: debe ir a ST_FAULT.
+    - Ver si 'uv_cp' aparece en transitorios normales (arranque, paso de red a batería): ahora
+      detiene la infusión.
+[ ] Buzzer y LED de alarma desde la FSM: están en el PCAL9555 (I2C de Core 0), Core 1 no puede
+    manejarlos. Core 0 debería encenderlos al recibir una alarma.
 
 [ ] Rutina de Autochequeo Inicial al Boot (POST - Power-On Self Test)
     - Verificación automática en 'task_init':

@@ -12,8 +12,8 @@ Para garantizar estabilidad, respuesta en tiempo real (hard real-time) y funcion
 El núcleo 1 se ejecuta **sin sistema operativo (Baremetal)** impulsado completamente por interrupciones de hardware, temporizadores dedicados, DMA (Direct Memory Access) y algoritmos bloqueantes controlados.
 - **Responsabilidades:**
   - **Máquina de estados de movimiento table-driven** (`src/fsm_table.c`): dos tablas de transiciones (`GLOBAL[]` de alta prioridad + `TRANSITIONS[]` por estado) con guards, actions y una política por defecto sin `default: break` silencioso. La cobertura de la matriz completa estado × evento se audita en la PC (trazabilidad IEC 62304).
-  - **Tres capas de detección de falla**: finales de carrera físicos (Layer 1), stall por encoder — cuenta sin cambio con DMA activo (Layer 2), y deadline derivado de distancia/velocidad (Layer 3). *StallGuard del TMC2209 no se usa como mecanismo de seguridad* (poco confiable a baja velocidad); queda como telemetría diagnóstica opcional.
-  - Muestreo por ADC del sensor de fuerza (GP26, detección de contacto y oclusión) y del sensor óptico de burbuja (GP27). La burbuja hoy solo genera alarma: **no detiene el motor**.
+  - **Tres capas de detección de falla**: finales de carrera físicos (Layer 1), el encoder no acompaña al motor — carro trabado o encoder sin señal (Layer 2), y deadline derivado de distancia/velocidad (Layer 3). *StallGuard del TMC2209 no se usa como mecanismo de seguridad* (poco confiable a baja velocidad); queda como telemetría diagnóstica opcional.
+  - Muestreo por ADC del sensor de fuerza (GP26, detección de contacto y oclusión) y del sensor óptico de burbuja (GP27). La burbuja hoy solo genera alarma: **no detiene el motor**. Qué sensor dispara cada evento de la FSM, y con qué umbral, se define en `tools/fsm_gen/fsm.json`.
   - Generación de pulsos para el motor usando la abstracción en C hacia el componente PIO y perfiles trapezoidales de 2 segmentos en DMA para aceleración/desaceleración suave del TMC2209.
   - Lectura de encoder de cuadratura por PIO (semi-lazo cerrado de posición durante el dispensado, `src/closed_loop.c`).
   - Configuración UART bidireccional asíncrona dedicada (57600 baudios) para programar microstepping y corriente del motor dinámicamente en el TMC2209.
@@ -95,15 +95,21 @@ CLI / MQTT / HMI → cmd_dispatch_string() → cmd_gate_execute() → crosscore_
 
 ## Tests de la FSM en la PC
 
-`tools/fsm_test/` tiene dos tests que corren sin Pico SDK ni toolchain ARM. La **auditoría** compila las tablas reales de `fsm_table.c` y falla si cambia la cobertura de alguna combinación de estado y evento. El **golden** compara la tabla de referencia con una réplica del switch anterior; todavía no prueba `fsm_table.c`.
+Los estados, eventos, transiciones y detectores de sensores se definen en `tools/fsm_gen/fsm.json`; `fsm_gen.py` los valida y genera los headers del firmware. Para editarlos sobre el diagrama: `python3 tools/fsm_gen/fsm_editor.py` (ver [`tools/fsm_gen/README.md`](tools/fsm_gen/README.md)).
+
+`tools/fsm_test/` tiene cinco tests que corren sin Pico SDK ni toolchain ARM. La **auditoría** falla si cambia la cobertura de alguna combinación de estado y evento. El de **comportamiento** ejecuta las tablas reales y compara destino y órdenes al motor con `fsm_expected.txt`. El **golden** compara la tabla de referencia con una réplica del switch anterior. El de **detectores** prueba la conversión de lecturas en eventos. La **simulación** ejecuta el `core1_main()` real con motor, encoder y sensores simulados, incluidas fallas del encoder y del TMC2209; no reemplaza al ensayo en el equipo. `core1_live.c` usa el mismo modelo para la simulación interactiva del editor de la FSM.
 
 ```bash
+python3 tools/fsm_gen/fsm_gen.py --check
 cd tools/fsm_test
 gcc -Wall -Wextra -Istubs -I../../headers -I../../lib/tmc2209 -o test_audit test_fsm_audit.c -lm && ./test_audit
+gcc -Wall -Wextra -Istubs -I../../headers -I../../lib/tmc2209 -o test_dispatch test_fsm_dispatch.c -lm && ./test_dispatch
 gcc -Wall -Wextra -o test_golden test_fsm_golden.c && ./test_golden
+gcc -Wall -Wextra -Istubs -I../../headers -I../../lib/tmc2209 -o test_detect test_fsm_detect.c && ./test_detect
+gcc -Wall -Wextra -DENABLE_FSM_TABLE -Istubs -I../../headers -I../../lib/tmc2209 -o test_sim test_core1_sim.c ../../src/{core1_main,fsm_table,fsm_detect,closed_loop,encoder_watch,crosscore_logger}.c -lm && ./test_sim
 ```
 
-Correrlos es obligatorio tras cualquier cambio en `fsm_table.c` o en los estados/eventos de `core1_main.h`.
+Correrlos es obligatorio tras cualquier cambio en `fsm.json`, `fsm_table.c` o `core1_main.c`.
 
 ---
 

@@ -32,6 +32,10 @@
 #define SPEED_TOLERANCE_PCT 15.0f
 #define CORRECTION_DEADBAND_UM 10.0f
 #define MAX_CORRECTION_ATTEMPTS 1
+// If the encoder says more than this fraction of the move is missing, the
+// encoder is wrong (or the carriage is stuck): fault instead of repeating it.
+#define CORRECTION_IMPLAUSIBLE_FRACTION 0.5f
+#define CORRECTION_BACKLASH_UM 25.0f // always correctable on the first attempt
 #define CRUISE_CHECK_DELAY_US                                                  \
   500000 // 500ms after move start before checking speed (skips accel phase)
 
@@ -183,12 +187,21 @@
 // --- FSM Fault-detection layers (replaces the commented-out
 // LSW_WAIT_TIMEOUT_MS) ---
 //
-// Layer 2 — Encoder stall window:
-//   At the minimum operating speed (300 µm/s ≈ 0.53 encoder counts/s in
-//   quadrature mode), a true stall produces Δcount == 0 within ~200 ms.
-//   300 ms leaves a comfortable margin above measurement noise.
-//   Only active while a DMA profile is running (motor_is_moving == true).
-#define ENCODER_STALL_WINDOW_MS 300u
+// Layer 2 — Encoder watch (encoder_watch.c):
+//   While a move with deadline is running, the encoder must advance at least
+//   ENCODER_WATCH_MIN_COUNTS within the time the carriage needs to travel
+//   ENCODER_WATCH_*_UM at the requested speed (never less than *_MIN_MS).
+//   Time scales with speed because at 1 µm/s there are ~0.56 s between counts
+//   (300 µm/s ≈ 535 counts/s in quadrature mode).
+//   The start window is longer: after reversing, the gearbox backlash is taken
+//   up before the output shaft (and the encoder on it) begins to turn.
+#define ENCODER_WATCH_MIN_COUNTS 3 // a single live channel oscillates ±1
+#define ENCODER_WATCH_START_UM 25.0f
+#define ENCODER_WATCH_START_MIN_MS 500.0f
+#define ENCODER_WATCH_RUN_UM 5.0f
+#define ENCODER_WATCH_RUN_MIN_MS 300.0f
+// LSW release runs at 2000 Hz: 47 µm/s at 1/16 microstep, the slowest case
+#define LSW_RELEASE_MIN_VELOCITY_UMS 47.0f
 
 // Layer 3 — Derived deadline (per-move, not fixed):
 //   deadline_ms = now_ms + DEADLINE_K * t_nominal_ms + DEADLINE_FLOOR_MS

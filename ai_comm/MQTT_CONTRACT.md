@@ -13,7 +13,7 @@ El contrato define el objetivo común. El simulador cubre más que el firmware; 
 |---|---|
 | `telemetry/session` | Se publica, pero con volúmenes, caudal y tiempo en 0: nadie emite los eventos `EV_APP_SESSION_*` |
 | `pressure_mmhg` | Valor provisorio: `psi = V_FRC × 1.5`, convertido a mmHg (sin calibración física) |
-| Alarmas en `event` | `bub`, `drv` (ante falla de inicio UART del TMC2209), `bat` y `mains`. `occ` y `eot` no se emiten |
+| Alarmas en `event` | `bub`, `drv` (falla de inicio UART del TMC2209, o `drv_err`/`uv_cp` en marcha), `bat` y `mains`. `occ` y `eot` no se emiten |
 | Alarma `bub` | **Notifica pero no detiene el motor** (la FSM no procesa burbuja) |
 | Eventos `{"type":"info"}` | Solo los de energía (`power_off_*`) |
 | `vin_sens_v` / `vin_sens_raw` | Medido (promedio de 500 ms). Sin PCAL9555 (placa de desarrollo) queda el valor nominal |
@@ -192,8 +192,8 @@ Publicado cada **5000 ms** con QoS 0. Es para depuración: no indica si la telem
 
 `open_a` y `open_b` pueden aparecer en falso con el motor detenido o a baja velocidad.
 
-Las fallas del TMC2209 durante la operación solo se informan aquí: no generan una alarma en `event`. El dashboard
-muestra `DRV` a partir de `tmc_faults`, salvo que solo haya `open_a` u `open_b`.
+`uv_cp` y `drv_err` además detienen el motor (`ST_FAULT`) y generan la alarma `drv` en `event`, con el valor de
+GSTAT. Las demás fallas del TMC2209 solo se informan aquí. El dashboard muestra `DRV` a partir de `tmc_faults`, salvo que solo haya `open_a` u `open_b`.
 
 ---
 

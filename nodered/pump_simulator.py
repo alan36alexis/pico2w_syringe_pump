@@ -15,7 +15,7 @@ moderno multi-rate (EDA):
   - bj/{device_id}/cmd/ack            (QoS 1, ACK {"cid":N,"result":"accepted"|"rejected"})
 
 Fuentes de verdad portadas:
-  - headers/core1_main.h     → Core1State_t (21 estados FSM de Core 1)
+  - headers/fsm_states.h     → Core1State_t (21 estados FSM de Core 1)
   - src/mqtt_consumer.c      → Esquemas JSON multi-rate y eventos
   - src/cmd_dispatcher.c     → Pipeline de comandos agnóstico
   - headers/system_config.h  → Constantes clínicas y umbrales de oclusión
@@ -95,7 +95,7 @@ VIN_NOMINAL_V = 15.6  # Batería 4S, ~3,9 V por celda
 MMHG_TO_PSI = 0.0193368
 
 # ---------------------------------------------------------------------------
-# Estados FSM de Core 1 — 1:1 con headers/core1_main.h (Core1State_t)
+# Estados FSM de Core 1 — 1:1 con headers/fsm_states.h (Core1State_t)
 # ---------------------------------------------------------------------------
 class Core1State(IntEnum):
     ST_UNHOMED             = 0

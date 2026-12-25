@@ -38,6 +38,12 @@ void closed_loop_init_move(ClosedLoopState_t *state, float target_um, float velo
  */
 void closed_loop_check_speed(ClosedLoopState_t *state, float pps_actual, bool use_quadrature);
 
+typedef enum {
+    CL_DONE,          // Target reached, or no attempts left
+    CL_CORRECT,       // Launch a correction of *missing_um_out
+    CL_ENCODER_FAULT  // Too much is missing to be real: do not repeat the move
+} ClosedLoopResult_t;
+
 /**
  * @brief Calculates the missing displacement and decides if a correction is needed.
  * 
@@ -45,8 +51,7 @@ void closed_loop_check_speed(ClosedLoopState_t *state, float pps_actual, bool us
  * @param current_count Current encoder count at end of move
  * @param use_quadrature Whether encoder is in quadrature mode
  * @param missing_um_out Output pointer for calculated missing distance
- * @return true if a correction move should be started, false otherwise
  */
-bool closed_loop_calculate_correction(ClosedLoopState_t *state, int32_t current_count, bool use_quadrature, float *missing_um_out);
+ClosedLoopResult_t closed_loop_calculate_correction(ClosedLoopState_t *state, int32_t current_count, bool use_quadrature, float *missing_um_out);
 
 #endif // CLOSED_LOOP_H

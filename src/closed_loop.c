@@ -38,36 +38,38 @@ void closed_loop_check_speed(ClosedLoopState_t *state, float pps_actual, bool us
 
 /**
  * @brief Calcula la correccion necesaria para alcanzar el target
- * @param state Estado del closed loop
- * @param current_count Conteo actual del encoder
- * @param use_quadrature Si se usa quadrature
- * @param missing_um_out Puntero para devolver la correccion
- * @return true si se necesita correccion, false en caso contrario
+ *
+ * Si falta casi todo el recorrido, el encoder no midio el movimiento. Corregir en ese caso
+ * repite la dosis completa, por eso se informa como falla.
  */
-bool closed_loop_calculate_correction(ClosedLoopState_t *state, int32_t current_count, bool use_quadrature, float *missing_um_out) {
+ClosedLoopResult_t closed_loop_calculate_correction(ClosedLoopState_t *state, int32_t current_count, bool use_quadrature, float *missing_um_out) {
     if (!state->waiting_for_correction) {
-        return false;
+        return CL_DONE;
     }
 
     int32_t delta_counts = current_count - state->start_encoder_count_cl;
     float actual_um_moved = (float)delta_counts * calc_um_per_pulse(use_quadrature);
-
     float error_um = state->closed_loop_target_um - actual_um_moved;
-    float missing_um = 0.0f;
 
     // Solo corregir si faltan pasos en la direccion del target (no revertir overshoots)
-    if (state->closed_loop_target_um > 0.0f && error_um > CORRECTION_DEADBAND_UM) {
-        missing_um = error_um;
-    } else if (state->closed_loop_target_um < 0.0f && error_um < -CORRECTION_DEADBAND_UM) {
-        missing_um = error_um;
-    }
-
-    if (fabsf(missing_um) > CORRECTION_DEADBAND_UM && state->correction_attempts < MAX_CORRECTION_ATTEMPTS) {
-        state->correction_attempts++;
-        *missing_um_out = missing_um;
-        return true;
+    float missing_um = (state->closed_loop_target_um >= 0.0f) ? error_um : -error_um;
+    if (missing_um > CORRECTION_DEADBAND_UM && state->closed_loop_target_um != 0.0f) {
+        // La holgura de la reductora se admite una sola vez
+        float plausible_um = fabsf(state->closed_loop_target_um) * CORRECTION_IMPLAUSIBLE_FRACTION;
+        if (state->correction_attempts == 0) {
+            plausible_um = fmaxf(plausible_um, CORRECTION_BACKLASH_UM);
+        }
+        if (missing_um > plausible_um) {
+            state->waiting_for_correction = false;
+            return CL_ENCODER_FAULT;
+        }
+        if (state->correction_attempts < MAX_CORRECTION_ATTEMPTS) {
+            state->correction_attempts++;
+            *missing_um_out = error_um;
+            return CL_CORRECT;
+        }
     }
 
     state->waiting_for_correction = false;
-    return false;
+    return CL_DONE;
 }

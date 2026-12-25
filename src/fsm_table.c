@@ -5,8 +5,10 @@
  * Commit 4 state: all action functions make real driver calls.
  * Wired into core1_main.c under #ifdef ENABLE_FSM_TABLE in Commit 5.
  *
- * Table sizes asserted at compile time via _Static_assert.
- * Coverage audit: tools/fsm_test/test_fsm_audit.c (runs on the PC).
+ * Estados, eventos, transiciones y acciones por bloques salen de tools/fsm_gen/fsm.json
+ * (fsm_rows.h y fsm_actions.h son generados).
+ * Acá van las demás actions, los bloques, los guards y el dispatcher.
+ * Tests en PC: tools/fsm_test/ (cobertura y comportamiento de las tablas).
  *
  * IEC 62304 change log:
  *   Commit 2 — baseline table structure; 28 preserved transitions + stubs.
@@ -24,18 +26,6 @@
 #include <stddef.h>
 
 #define LOG_DEBUG(...) logger_send_string(__VA_ARGS__)
-
-/* -------------------------------------------------------------------------
- * Compile-time coverage: table sizes must match enum sentinels.
- *
- * ST_COUNT == 21  (ST_UNHOMED=0 … ST_BRAKING_LSW_END=20, sentinel=21)
- * EV_COUNT == 22  (EV_NONE=0 … iEV_TIMEOUT=21, sentinel=22)
- * Update these values and the fsm_golden.h copy whenever states/events change.
- * ------------------------------------------------------------------------- */
-_Static_assert(ST_COUNT == 21,
-    "ST_COUNT changed — update TRANSITIONS table, audit, and this assertion");
-_Static_assert(EV_COUNT == 22,
-    "EV_COUNT changed — update GLOBAL/TRANSITIONS tables, audit, and this assertion");
 
 /* -------------------------------------------------------------------------
  * Private helper macros (Commit 4)
@@ -398,156 +388,85 @@ bool guard_auto_antibolus_enabled(const FsmCtx_t *ctx)  { return ctx->auto_antib
 bool guard_auto_antibolus_disabled(const FsmCtx_t *ctx) { return !ctx->auto_antibolus; }
 
 /* -------------------------------------------------------------------------
- * GLOBAL table — evaluated first for all states EXCEPT ST_FAULT.
- * Rows with from == ST_COUNT apply to every non-fault state.
- *
- * Preserves current priority: LSW events and driver faults interrupt anything.
- * Commit 3 adds: iEV_ENCODER_STALL, iEV_TIMEOUT.
+ * Bloques de las acciones que se arman en fsm.json (fsm_actions.h, generado)
  * ------------------------------------------------------------------------- */
-static const Transition_t GLOBAL[] = {
-    /* LSW_START hit while motor is moving -> controlled brake */
-    { ST_COUNT, iEV_LSW_START_HIT, ST_BRAKING_LSW_START,
-      act_abort_brake_start, guard_motor_moving },
 
-    /* LSW_START hit while motor is already stopped (startup / manual) */
-    { ST_COUNT, iEV_LSW_START_HIT, ST_RELEASING_LSW_START,
-      act_release_lsw_start, guard_motor_stopped },
+static inline void do_stop(FsmCtx_t *ctx) {
+    tmc2209_stop(ctx->motor);
+    ctx->deadline_active = false;
+    ctx->scl->waiting_for_correction = false;
+}
 
-    /* LSW_END hit while motor is moving -> controlled brake */
-    { ST_COUNT, iEV_LSW_END_HIT, ST_BRAKING_LSW_END,
-      act_abort_brake_end, guard_motor_moving },
+/* El final del frenado llega como iEV_TARGET_REACHED. */
+static inline void do_brake(FsmCtx_t *ctx) {
+    ctx->scl->waiting_for_correction = false;
+    if (ctx->motor->mode == TMC2209_MODE_NSTEPS)
+        tmc2209_stop(ctx->motor); /* sin rampa: abort solo actúa sobre perfiles DMA */
+    else
+        tmc2209_abort_profile_dma(ctx->motor);
+    SET_DEADLINE_FIXED(ctx, BRAKE_DEADLINE_MS);
+}
 
-    /* LSW_END hit while motor is already stopped */
-    { ST_COUNT, iEV_LSW_END_HIT, ST_RELEASING_LSW_END,
-      act_release_lsw_end, guard_motor_stopped },
+static inline void do_move(FsmCtx_t *ctx, float um, float vel_ums) {
+    closed_loop_init_move(ctx->scl, um, vel_ums, ctx->current_encoder_count);
+    ctx->move_linear_fn(ctx->motor, um, vel_ums);
+    SET_DEADLINE(ctx, um, vel_ums);
+}
 
-    /* TMC2209 driver error (drv_err / uv_cp from GSTAT) */
-    { ST_COUNT, iEV_ENCODER_FAULT, ST_FAULT,
-      act_fault_stop, NULL },
+static inline void do_dispense_remaining(FsmCtx_t *ctx) { act_resume_dispense(ctx); }
+static inline void do_relieve(FsmCtx_t *ctx) { act_occ_release_move(ctx); }
 
-    /* Layer 2: encoder stall — DMA active but encoder count unchanged for
-     * ENCODER_STALL_WINDOW_MS. Injected by the polling section in
-     * core1_main.c before calling fsm_dispatch(). */
-    { ST_COUNT, iEV_ENCODER_STALL, ST_FAULT,
-      act_fault_stop, NULL },
+static inline void do_save_contact(FsmCtx_t *ctx) {
+    ctx->syringe_start_encoder_count = ctx->current_encoder_count;
+    ctx->has_syringe_contact = true;
+}
 
-    /* Layer 3: deadline exceeded — move took > DEADLINE_K * t_nominal +
-     * DEADLINE_FLOOR_MS. Covers a step-generator that stops pulsing without
-     * emitting iEV_TARGET_REACHED or moving the encoder. */
-    { ST_COUNT, iEV_TIMEOUT, ST_FAULT,
-      act_fault_stop, NULL },
-};
+static inline void do_clear_contact(FsmCtx_t *ctx) {
+    ctx->syringe_start_encoder_count = 0;
+    ctx->has_syringe_contact = false;
+}
+
+static inline void do_end_calibration(FsmCtx_t *ctx) { ctx->is_calibrating = false; }
+
+static inline void do_alarm(FsmCtx_t *ctx, SystemEventID_t id, uint8_t severity) {
+    logger_send_alarm(id, severity, ctx->state, 0.0f);
+}
+
+#include "fsm_actions.h"
+
+/* GLOBAL[] y TRANSITIONS[] */
+#include "fsm_rows.h"
+
 #define GLOBAL_SIZE ((int)(sizeof(GLOBAL) / sizeof(GLOBAL[0])))
-
-/* -------------------------------------------------------------------------
- * TRANSITIONS table — per-state local transitions, evaluated after GLOBAL.
- * Row order matters when the same (from, trigger) appears twice with guards
- * (e.g., the calibration bifurcation at ST_RELEASING_LSW_START).
- * ------------------------------------------------------------------------- */
-static const Transition_t TRANSITIONS[] = {
-
-    /* ST_UNHOMED */
-    { ST_UNHOMED, EV_CMD_HOME,      ST_HOMING,          act_home_start,       NULL },
-    { ST_UNHOMED, EV_CMD_CALIBRATE, ST_CALIB_SEEK_START, act_calib_seek_start, NULL },
-
-    /* ST_HOMING — Layer 1 (Commit 3): motor ran full stroke without triggering LSW_START */
-    { ST_HOMING, iEV_TARGET_REACHED, ST_FAULT, act_fault_stop, NULL },
-
-    /* ST_BRAKING_LSW_* — motor coasted to stop, begin release move */
-    { ST_BRAKING_LSW_START, iEV_TARGET_REACHED, ST_RELEASING_LSW_START,
-      act_send_nsteps_release_start, NULL },
-    { ST_BRAKING_LSW_END, iEV_TARGET_REACHED, ST_RELEASING_LSW_END,
-      act_send_nsteps_release_end, NULL },
-
-    /* ST_RELEASING_LSW_START — bifurcation on is_calibrating.
-     * Guard order: not_calibrating checked first (common path). */
-    { ST_RELEASING_LSW_START, iEV_LSW_START_RELEASED, ST_READY_AT_HOME,
-      act_stop_at_home, guard_not_calibrating },
-    { ST_RELEASING_LSW_START, iEV_LSW_START_RELEASED, ST_CALIB_SEEK_END,
-      act_seek_calib_end, guard_is_calibrating },
-    /* Layer 1: 1M release steps without LSW_START_RELEASED */
-    { ST_RELEASING_LSW_START, iEV_TARGET_REACHED, ST_FAULT, act_fault_stop, NULL },
-
-    /* ST_READY_AT_HOME */
-    { ST_READY_AT_HOME, EV_CMD_SEARCH_SYRINGE, ST_SEARCHING_SYRINGE,
-      act_search_syringe, NULL },
-    /* Re-home from home: re-zeroes the encoder at the LSW_START hit. */
-    { ST_READY_AT_HOME, EV_CMD_HOME, ST_HOMING, act_home_start, NULL },
-    /* Calibrate from home: seek LSW_START first, same as from ST_UNHOMED. */
-    { ST_READY_AT_HOME, EV_CMD_CALIBRATE, ST_CALIB_SEEK_START,
-      act_calib_seek_start, NULL },
-
-    /* ST_SEARCHING_SYRINGE */
-    { ST_SEARCHING_SYRINGE, iEV_CONTACT_DETECTED, ST_SYRINGE_ENGAGED,
-      act_stop_on_contact, NULL },
-        { ST_SEARCHING_SYRINGE, iEV_TARGET_REACHED, ST_SYRINGE_ENGAGED,
-            act_stop_on_contact, NULL },
-
-    /* ST_SYRINGE_ENGAGED */
-    { ST_SYRINGE_ENGAGED, EV_CMD_START_DISPENSE, ST_DISPENSING,
-      act_start_dispense, NULL },
-
-    /* ST_DISPENSING — no CL correction needed (Commit 4 handles loop case) */
-    { ST_DISPENSING, iEV_TARGET_REACHED,    ST_DISPENSE_COMPLETED,
-      act_dispense_target_reached, NULL },
-    { ST_DISPENSING, iEV_OCCLUSION_DETECTED, ST_OCCLUSION_STOPPING,
-      act_abort_occlusion, NULL },
-
-    /* ST_DISPENSE_COMPLETED */
-    { ST_DISPENSE_COMPLETED, EV_CMD_RESET,             ST_UNHOMED,          act_reset_to_unhomed, NULL },
-    { ST_DISPENSE_COMPLETED, EV_CMD_CONTINUE_DISPENSE, ST_SET_NEW_DISPENSE, act_stub,             NULL },
-    { ST_DISPENSE_COMPLETED, EV_CMD_SEARCH_EOT,        ST_SEARCHING_EOT,    act_search_eot,       NULL },
-    { ST_DISPENSE_COMPLETED, EV_CMD_HOME,              ST_HOMING,           act_home_start,       NULL },
-
-    /* ST_SET_NEW_DISPENSE */
-    { ST_SET_NEW_DISPENSE, EV_CMD_START_DISPENSE, ST_DISPENSING,
-      act_start_dispense, NULL },
-
-    /* ST_SEARCHING_EOT — Layer 1 (Commit 3): motor ran full stroke without triggering LSW_END */
-    { ST_SEARCHING_EOT, iEV_TARGET_REACHED, ST_FAULT, act_fault_stop, NULL },
-
-    /* ST_RELEASING_LSW_END */
-    { ST_RELEASING_LSW_END, iEV_LSW_END_RELEASED, ST_END_OF_TRAVEL,
-      act_stop_at_eot, NULL },
-    /* Layer 1: 1M release steps without LSW_END_RELEASED */
-    { ST_RELEASING_LSW_END, iEV_TARGET_REACHED, ST_FAULT, act_fault_stop, NULL },
-
-    /* ST_CALIB_SEEK_START — Layer 1 (Commit 3): motor ran full stroke without triggering LSW_START */
-    { ST_CALIB_SEEK_START, iEV_TARGET_REACHED, ST_FAULT, act_fault_stop, NULL },
-
-    /* ST_CALIB_SEEK_END — Layer 1 (Commit 3): motor ran full stroke without triggering LSW_END */
-    { ST_CALIB_SEEK_END, iEV_TARGET_REACHED, ST_FAULT, act_fault_stop, NULL },
-
-    /* ST_END_OF_TRAVEL */
-    { ST_END_OF_TRAVEL, EV_CMD_RESET, ST_UNHOMED, act_reset_to_unhomed, NULL },
-    /* Post-calibration flow: carriage sits at end of travel; homing from here
-     * re-zeroes the encoder at the LSW_START hit.  The gate already accepted
-     * HOME in this state — without this row the command was silently ignored. */
-    { ST_END_OF_TRAVEL, EV_CMD_HOME, ST_HOMING, act_home_start, NULL },
-
-    /* ST_OCCLUSION_STOPPING */
-    { ST_OCCLUSION_STOPPING, EV_CMD_RESET,       ST_UNHOMED,           act_reset_to_unhomed, NULL },
-    { ST_OCCLUSION_STOPPING, EV_CMD_OCC_RELEASE, ST_OCCLUSION_RELEASE, act_occ_release_move, NULL },
-    { ST_OCCLUSION_STOPPING, iEV_TARGET_REACHED, ST_OCCLUSION_RELEASE, act_occ_release_move, guard_auto_antibolus_enabled },
-
-    /* ST_OCCLUSION_RELEASE */
-    { ST_OCCLUSION_RELEASE, EV_CMD_RESET,       ST_UNHOMED,           act_reset_to_unhomed, NULL },
-    { ST_OCCLUSION_RELEASE, iEV_OCC_RELEASED,   ST_OCCLUSION_PAUSED,  act_stop_occ_paused,  NULL },
-    { ST_OCCLUSION_RELEASE, iEV_TARGET_REACHED, ST_FAULT,             act_fault_stop,       NULL },
-
-    /* ST_OCCLUSION_PAUSED */
-    { ST_OCCLUSION_PAUSED, EV_CMD_RESET,          ST_UNHOMED,            act_reset_to_unhomed,         NULL },
-    { ST_OCCLUSION_PAUSED, EV_CMD_RESUME_DISPENSE, ST_DISPENSING,         act_resume_dispense,          guard_resume_has_remaining },
-    { ST_OCCLUSION_PAUSED, EV_CMD_RESUME_DISPENSE, ST_DISPENSE_COMPLETED, act_resume_dispense_complete, guard_resume_is_completed },
-
-    /* ST_MANUAL_OVERRIDE */
-    { ST_MANUAL_OVERRIDE, EV_CMD_RESET,       ST_UNHOMED,        act_manual_stop,          NULL },
-    { ST_MANUAL_OVERRIDE, iEV_TARGET_REACHED, ST_MANUAL_OVERRIDE, act_manual_cl_correction, NULL },
-
-    /* ST_FAULT */
-    { ST_FAULT, EV_CMD_RESET, ST_UNHOMED, act_reset_to_unhomed, NULL },
-};
 #define TRANSITIONS_SIZE ((int)(sizeof(TRANSITIONS) / sizeof(TRANSITIONS[0])))
+
+/* Fila que atiende el evento, o NULL. Con ctx == NULL no evalúa los guards. */
+static const Transition_t *find_row(const FsmCtx_t *ctx, Core1State_t state, Core1Event_t event)
+{
+    /* 1. GLOBAL table — skipped entirely when in ST_FAULT */
+    if (state != ST_FAULT) {
+        for (int i = 0; i < GLOBAL_SIZE; i++) {
+            if (GLOBAL[i].trigger != event) continue;
+            if (ctx && GLOBAL[i].guard && !GLOBAL[i].guard(ctx)) continue;
+            return &GLOBAL[i];
+        }
+    }
+
+    /* 2. TRANSITIONS table — first matching row with passing guard wins */
+    for (int i = 0; i < TRANSITIONS_SIZE; i++) {
+        if (TRANSITIONS[i].from != state)    continue;
+        if (TRANSITIONS[i].trigger != event) continue;
+        if (ctx && TRANSITIONS[i].guard && !TRANSITIONS[i].guard(ctx)) continue;
+        return &TRANSITIONS[i];
+    }
+    return NULL;
+}
+
+bool fsm_listens(Core1State_t state, Core1Event_t event) { return find_row(NULL, state, event) != NULL; }
+
+bool fsm_accepts(const FsmCtx_t *ctx, Core1State_t state, Core1Event_t event) {
+    return find_row(ctx, state, event) != NULL;
+}
 
 /* -------------------------------------------------------------------------
  * fsm_dispatch — evaluate GLOBAL then TRANSITIONS, apply policy on miss.
@@ -556,23 +475,11 @@ Core1State_t fsm_dispatch(FsmCtx_t *ctx, Core1State_t state, Core1Event_t event)
 {
     if (event == EV_NONE) return state;
 
-    /* 1. GLOBAL table — skipped entirely when in ST_FAULT */
-    if (state != ST_FAULT) {
-        for (int i = 0; i < GLOBAL_SIZE; i++) {
-            if (GLOBAL[i].trigger != event) continue;
-            if (GLOBAL[i].guard && !GLOBAL[i].guard(ctx)) continue;
-            if (GLOBAL[i].action) GLOBAL[i].action(ctx);
-            return GLOBAL[i].to;
-        }
-    }
-
-    /* 2. TRANSITIONS table — first matching row with passing guard wins */
-    for (int i = 0; i < TRANSITIONS_SIZE; i++) {
-        if (TRANSITIONS[i].from != state)    continue;
-        if (TRANSITIONS[i].trigger != event) continue;
-        if (TRANSITIONS[i].guard && !TRANSITIONS[i].guard(ctx)) continue;
-        if (TRANSITIONS[i].action) TRANSITIONS[i].action(ctx);
-        return TRANSITIONS[i].to;
+    ctx->state = state;
+    const Transition_t *row = find_row(ctx, state, event);
+    if (row) {
+        if (row->action) row->action(ctx);
+        return row->to;
     }
 
     /* 3. Default policy for unmatched cells */

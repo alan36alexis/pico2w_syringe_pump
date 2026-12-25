@@ -32,6 +32,7 @@
 
 #include "core1_main.h"
 #include "closed_loop.h"
+#include "encoder_watch.h"
 #include "tmc2209.h"
 
 #include "hardware/pio.h"
@@ -118,12 +119,10 @@ typedef struct {
     float      calib_seek_vel_ums;   /* Fase 2: hacia LSW_END   */
 
     /* ---- Layer 2: encoder stall detection ----
-     * Populated/checked by the polling section in core1_main.c.
+     * Updated by the polling section in core1_main.c (encoder_watch_update).
      * When stall is detected, core1_main.c injects iEV_ENCODER_STALL
      * before calling fsm_dispatch(). */
-    int32_t    last_stall_encoder_count;
-    uint32_t   stall_window_start_ms;
-    bool       stall_window_active;
+    EncoderWatch_t encoder_watch;
 
     /* ---- Layer 3: derived deadline timeout ----
      * Calculated by action functions when launching a move:
@@ -140,6 +139,9 @@ typedef struct {
     bool       release_pending;
     uint32_t   release_due_ms;
     int32_t    release_steps;    /* +1000000 (LSW_START) / -1000000 (LSW_END) */
+
+    /* Estado en el que se ejecuta la action. Lo completa fsm_dispatch(). */
+    Core1State_t state;
 
     /* ---- Current encoder snapshot ----
      * core1_main.c reads the encoder and stores it here immediately before
@@ -189,6 +191,12 @@ typedef struct {
  * @return       Next FSM state
  */
 Core1State_t fsm_dispatch(FsmCtx_t *ctx, Core1State_t state, Core1Event_t event);
+
+/** @brief Hay una fila para (state, event), sin mirar los guards. */
+bool fsm_listens(Core1State_t state, Core1Event_t event);
+
+/** @brief fsm_dispatch() ejecutaría una fila: hay una y su guard se cumple. */
+bool fsm_accepts(const FsmCtx_t *ctx, Core1State_t state, Core1Event_t event);
 
 /**
  * @brief Determine the default policy for an unmatched (state, event) pair.

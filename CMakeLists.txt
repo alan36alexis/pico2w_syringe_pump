@@ -76,6 +76,7 @@ add_executable(pico2w_syringe_pump
     src/core0_main.c
     src/core1_main.c
     src/closed_loop.c
+    src/encoder_watch.c
     src/crosscore_logger.c
     src/crosscore_cmd.c
     src/cmd_dispatcher.c
@@ -88,6 +89,7 @@ add_executable(pico2w_syringe_pump
     src/cmd_gate.c
     src/ui_state.c
     src/ui_events.c
+    src/fsm_detect.c
     src/fsm_table.c
     # EDA Pub-Sub logging infrastructure
     src/system_queues.c

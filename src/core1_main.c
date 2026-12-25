@@ -13,6 +13,7 @@
 #include "core1_main.h"
 #include "crosscore_cmd.h"
 #include "crosscore_logger.h"
+#include "fsm_detect.h"
 #include "fsm_table.h"
 #include "pulse_counter.pio.h"
 #include "quadrature_encoder.pio.h"
@@ -60,6 +61,8 @@ static void calibration_complete_callback(int32_t max_encoder_count);
 static float measure_encoder_speed(int32_t current_count,
                                    int32_t *last_count_ptr,
                                    uint32_t *last_time_us_ptr);
+static bool cmd_survives_stop(Core1CmdID_t id);
+static void cancel_motion(FsmCtx_t *ctx);
 static inline int32_t read_encoder_count(PIO pio, uint sm_q, uint sm_a);
 static inline void reset_encoder_counts(PIO pio, uint sm_q, uint sm_a,
                                         uint sm_b, int32_t *last_count,
@@ -146,16 +149,17 @@ void core1_main(void) {
   // with other setup code (behavior is identical — static locals init once).
   static uint8_t start_sw_debounce = 0;
   static uint8_t end_sw_debounce = 0;
-  static uint8_t occ_release_debounce = 0;
-  static uint8_t occ_detect_debounce = 0;
   static bool was_moving = false;
+  // Tras un STOP no se lanza la salida automática del final de carrera
+  static bool stop_hold = false;
   static Core1State_t post_lsw_start_state = ST_READY_AT_HOME;
   const uint8_t DEBOUNCE_THRESHOLD = 3;
 
   // Umbrales de tensión ADC configurables vía CMD_SET_ADC_THRESHOLDS
-  static float s_thresh_syringe_contact_v = ADC_THRESH_SYRINGE_REACHED_V_DEFAULT;
-  static float s_thresh_occlusion_v       = ADC_THRESH_OCCLUSION_V_DEFAULT;
-  static float s_thresh_occ_release_v     = ADC_THRESH_OCC_RELEASE_V_DEFAULT;
+  static FsmDetect_t detect = {
+      .threshold = {[DET_THR_CONTACT] = ADC_THRESH_SYRINGE_REACHED_V_DEFAULT,
+                    [DET_THR_OCCLUSION] = ADC_THRESH_OCCLUSION_V_DEFAULT,
+                    [DET_THR_OCC_RELEASE] = ADC_THRESH_OCC_RELEASE_V_DEFAULT}};
 
   while (true) {
     Core1State_t prev_state = current_state;
@@ -180,8 +184,10 @@ void core1_main(void) {
         if (pending_count == 10)
           break;
       }
+      // Lo que se pidió antes de un STOP ya no debe mover el motor
       for (int _j = 0; _j < pending_count; _j++)
-        queue_try_add(&crosscore_cmd_queue, &pending[_j]);
+        if (!emergency_found || cmd_survives_stop(pending[_j].id))
+          queue_try_add(&crosscore_cmd_queue, &pending[_j]);
 
       have_cmd =
           emergency_found ? true : queue_try_remove(&crosscore_cmd_queue, &cmd);
@@ -242,7 +248,11 @@ void core1_main(void) {
 
       case CMD_STOP_MOTOR:
         current_state = ST_UNHOMED;
-        if (tmc2209_is_moving(global_motor))
+        stop_hold = true;
+        cancel_motion(&fsm_ctx);
+        // abort solo frena perfiles DMA: nsteps no tiene rampa y se corta
+        if (tmc2209_is_moving(global_motor) &&
+            global_motor->mode != TMC2209_MODE_NSTEPS)
           tmc2209_abort_profile_dma(global_motor);
         else {
           tmc2209_stop(global_motor);
@@ -273,18 +283,21 @@ void core1_main(void) {
       case CMD_HOME_START:
         current_state = ST_MANUAL_OVERRIDE;
         logger_send_motor_moving();
+        scl.waiting_for_correction = false;
         tmc2209_move_linear_um_dma(global_motor, -105000.0f, 1500.0f);
         break;
 
       case CMD_HOME_END:
         current_state = ST_MANUAL_OVERRIDE;
         logger_send_motor_moving();
+        scl.waiting_for_correction = false;
         tmc2209_move_linear_um_dma(global_motor, 105000.0f, 1500.0f);
         break;
 
       case CMD_MOVE_NSTEPS:
         current_state = ST_MANUAL_OVERRIDE;
         logger_send_motor_moving();
+        scl.waiting_for_correction = false;
         if (cmd.payload.move_nsteps.nsteps < 0) {
           tmc2209_set_direction(global_motor, false);
           tmc2209_send_nsteps_at_freq(global_motor,
@@ -300,6 +313,8 @@ void core1_main(void) {
 
       case CMD_STOP_IMMEDIATE:
         current_state = ST_UNHOMED;
+        stop_hold = true;
+        cancel_motion(&fsm_ctx);
         tmc2209_stop(global_motor);
         break;
 
@@ -313,16 +328,18 @@ void core1_main(void) {
 
       case CMD_SET_ADC_THRESHOLDS:
         if (cmd.payload.adc_thresholds.v_syringe_contact > 0.0f) {
-          s_thresh_syringe_contact_v = cmd.payload.adc_thresholds.v_syringe_contact;
+          detect.threshold[DET_THR_CONTACT] = cmd.payload.adc_thresholds.v_syringe_contact;
         }
         if (cmd.payload.adc_thresholds.v_occlusion > 0.0f) {
-          s_thresh_occlusion_v = cmd.payload.adc_thresholds.v_occlusion;
+          detect.threshold[DET_THR_OCCLUSION] = cmd.payload.adc_thresholds.v_occlusion;
         }
         if (cmd.payload.adc_thresholds.v_occ_release > 0.0f) {
-          s_thresh_occ_release_v = cmd.payload.adc_thresholds.v_occ_release;
+          detect.threshold[DET_THR_OCC_RELEASE] = cmd.payload.adc_thresholds.v_occ_release;
         }
         LOG_DEBUG("[ADC]: syr=%.2f occ=%.2f rel=%.2f",
-                  s_thresh_syringe_contact_v, s_thresh_occlusion_v, s_thresh_occ_release_v);
+                  detect.threshold[DET_THR_CONTACT],
+                  detect.threshold[DET_THR_OCCLUSION],
+                  detect.threshold[DET_THR_OCC_RELEASE]);
         break;
 
       case CMD_SET_ANTIBOLUS_MODE:
@@ -336,7 +353,10 @@ void core1_main(void) {
       }
     }
 
-    // 2. Hardware Events (limit switches, pressure sensor, motor-stopped)
+    // 2. Hardware Events (limit switches, sensors, motor-stopped)
+    Core1Event_t cmd_event = active_event;
+    if (current_state != ST_UNHOMED)
+      stop_hold = false;
     if (global_motor->limit_switches_enabled) {
       bool start_sw_active = gpio_get(global_motor->limit_switch_start_pin);
       bool end_sw_active = gpio_get(global_motor->limit_switch_end_pin);
@@ -356,7 +376,9 @@ void core1_main(void) {
           end_sw_debounce--;
       }
 
-      if (start_sw_debounce >= DEBOUNCE_THRESHOLD && !global_motor->direction &&
+      if (stop_hold)
+        ; // detenido por STOP: el switch pisado no vuelve a mover el carro
+      else if (start_sw_debounce >= DEBOUNCE_THRESHOLD && !global_motor->direction &&
           current_state != ST_BRAKING_LSW_START &&
           current_state != ST_RELEASING_LSW_START)
         active_event = iEV_LSW_START_HIT;
@@ -385,7 +407,8 @@ void core1_main(void) {
     static uint32_t vin_sum = 0;
     static uint32_t vin_samples = 0;
     adc_select_input(ADC_CHANNEL_VIN);
-    vin_sum += adc_read();
+    uint16_t vin_val = adc_read();
+    vin_sum += vin_val;
     vin_samples++;
 
     static uint8_t bub_debounce = 0;
@@ -415,48 +438,39 @@ void core1_main(void) {
       LOG_DEBUG("[ADC]: v=%.3f raw=%u st=%d", voltage,
                 adc_val, (int)current_state);
 
-    if (current_state == ST_SEARCHING_SYRINGE ||
-        current_state == ST_DISPENSING ||
-        current_state == ST_OCCLUSION_RELEASE) {
-
-      if (voltage > s_thresh_syringe_contact_v && current_state == ST_SEARCHING_SYRINGE) {
-        active_event = iEV_CONTACT_DETECTED;
-      } else if (current_state == ST_DISPENSING) {
-        if (voltage > s_thresh_occlusion_v) {
-          if (++occ_detect_debounce >= DEBOUNCE_THRESHOLD) {
-            active_event = iEV_OCCLUSION_DETECTED;
-            occ_detect_debounce = 0;
-            LOG_DEBUG("[!ALM]: alm=occ v=%.2f thr=%.2f",
-                      voltage, s_thresh_occlusion_v);
-          }
-        } else {
-          occ_detect_debounce = 0;
-        }
-      } else if (current_state == ST_OCCLUSION_RELEASE) {
-        occ_detect_debounce = 0;
-        if (counter % 10 == 0) {
-          LOG_DEBUG("[ADC]: rel=RUN v=%.2f tgt=%.2f",
-                    voltage, s_thresh_occ_release_v);
-        }
-        if (voltage < s_thresh_occ_release_v) {
-          if (++occ_release_debounce >= DEBOUNCE_THRESHOLD) {
-            active_event = iEV_OCC_RELEASED;
-            occ_release_debounce = 0;
-            LOG_DEBUG("[ADC]: rel=DONE v=%.2f",
-                      voltage);
-          }
-        } else {
-          occ_release_debounce = 0;
-        }
-      } else {
-        occ_detect_debounce = 0;
-      }
-    } else {
-      occ_detect_debounce = 0;
-      occ_release_debounce = 0;
-    }
+    if (counter % 10 == 0 && current_state == ST_OCCLUSION_RELEASE)
+      LOG_DEBUG("[ADC]: rel=RUN v=%.2f tgt=%.2f", voltage,
+                detect.threshold[DET_THR_OCC_RELEASE]);
 
     bool is_moving = tmc2209_is_moving(global_motor);
+    int32_t enc_now = read_encoder_count(pio1, sm_enc_q, sm_enc_a);
+    fsm_ctx.motor_is_moving = is_moving;
+    fsm_ctx.current_encoder_count = enc_now;
+
+    // Sensores -> eventos, según los detectores de fsm.json. Un final de carrera
+    // tiene prioridad; un sensor le gana a un comando del mismo ciclo.
+    if (active_event == cmd_event) {
+      detect.input[DET_FORCE_V] = voltage;
+      detect.input[DET_BUBBLE_V] = voltage_bub;
+      detect.input[DET_SUPPLY_V] = (float)vin_val * VIN_SENS_ADC_VREF /
+                                   VIN_SENS_ADC_MAX * VIN_SENS_DIVIDER_RATIO;
+      detect.input[DET_POSITION_MM] =
+          (float)enc_now * calc_um_per_pulse(USE_QUADRATURE_ENCODER) / 1000.0f;
+      Core1Event_t ev = fsm_detect(&detect, &fsm_ctx, current_state,
+                                   to_ms_since_boot(get_absolute_time()));
+      if (ev != EV_NONE) {
+        active_event = ev;
+        if (ev == iEV_OCCLUSION_DETECTED)
+          LOG_DEBUG("[!ALM]: alm=occ v=%.2f thr=%.2f", detect.fired_input,
+                    detect.fired_threshold);
+        else if (ev == iEV_OCC_RELEASED)
+          LOG_DEBUG("[ADC]: rel=DONE v=%.2f", detect.fired_input);
+        else
+          LOG_DEBUG("[FSM]: det=%d v=%.2f thr=%.2f", (int)ev,
+                    detect.fired_input, detect.fired_threshold);
+      }
+    }
+
     if (was_moving && !is_moving) {
       if (active_event != iEV_LSW_START_HIT && active_event != iEV_LSW_END_HIT &&
           active_event != iEV_OCCLUSION_DETECTED)
@@ -514,10 +528,6 @@ void core1_main(void) {
 
     // 4. FSM Dispatch
     {
-      int32_t enc_now = read_encoder_count(pio1, sm_enc_q, sm_enc_a);
-      fsm_ctx.current_encoder_count = enc_now;
-      fsm_ctx.motor_is_moving = is_moving;
-
       // Dead-time de release en LSW: lanza el nsteps diferido al vencer
       // LSW_REVERSAL_DEAD_TIME_MS (auto-cancela si la FSM salió del
       // estado de release)
@@ -542,32 +552,23 @@ void core1_main(void) {
         }
       }
 
-      // Layer 2: encoder stall — count unchanged while DMA active
-      if (fsm_ctx.deadline_active && is_moving) {
-        if (enc_now != fsm_ctx.last_stall_encoder_count) {
-          fsm_ctx.last_stall_encoder_count = enc_now;
-          fsm_ctx.stall_window_start_ms = to_ms_since_boot(get_absolute_time());
-          fsm_ctx.stall_window_active = true;
-        } else if (fsm_ctx.stall_window_active) {
-          uint32_t stall_now = to_ms_since_boot(get_absolute_time());
-          if (stall_now - fsm_ctx.stall_window_start_ms >
-                  ENCODER_STALL_WINDOW_MS &&
-              active_event == EV_NONE) {
-            LOG_DEBUG("[FSM]: err=stall st=%d", (int)current_state);
-            active_event = iEV_ENCODER_STALL;
-            fsm_ctx.stall_window_active = false;
-          }
-        }
-      } else {
-        fsm_ctx.last_stall_encoder_count = enc_now;
-        fsm_ctx.stall_window_start_ms = to_ms_since_boot(get_absolute_time());
-        fsm_ctx.stall_window_active = false;
+      // Layer 2: el encoder no acompaña al motor
+      uint32_t now_ms = to_ms_since_boot(get_absolute_time());
+      float watch_vel_ums = (current_state == ST_RELEASING_LSW_START ||
+                             current_state == ST_RELEASING_LSW_END)
+                                ? LSW_RELEASE_MIN_VELOCITY_UMS
+                                : scl.expected_target_velocity_ums;
+      if (encoder_watch_update(&fsm_ctx.encoder_watch,
+                               ENABLE_ENCODER && fsm_ctx.deadline_active && is_moving,
+                               enc_now, watch_vel_ums, now_ms) &&
+          active_event == EV_NONE) {
+        LOG_DEBUG("[FSM]: err=stall st=%d", (int)current_state);
+        active_event = iEV_ENCODER_STALL;
       }
 
       // Layer 3: derived deadline (calculated per-move by action functions)
       if (fsm_ctx.deadline_active && active_event == EV_NONE) {
-        uint32_t dl_now = to_ms_since_boot(get_absolute_time());
-        if (dl_now > fsm_ctx.deadline_ms) {
+        if (now_ms > fsm_ctx.deadline_ms) {
           LOG_DEBUG("[FSM]: err=timeout st=%d",
                     (int)current_state);
           active_event = iEV_TIMEOUT;
@@ -575,16 +576,21 @@ void core1_main(void) {
       }
 
       // CL correction: intercept iEV_TARGET_REACHED to apply residual error
-      if (active_event == iEV_TARGET_REACHED &&
+      if (ENABLE_ENCODER && active_event == iEV_TARGET_REACHED &&
           (current_state == ST_DISPENSING ||
            current_state == ST_MANUAL_OVERRIDE)) {
         float missing_um = 0.0f;
-        if (closed_loop_calculate_correction(
-                &scl, enc_now, USE_QUADRATURE_ENCODER, &missing_um)) {
+        ClosedLoopResult_t cl = closed_loop_calculate_correction(
+            &scl, enc_now, USE_QUADRATURE_ENCODER, &missing_um);
+        if (cl == CL_CORRECT) {
           LOG_DEBUG("[FSM]: corr=%.1f", missing_um);
           tmc2209_move_linear_um_dma(global_motor, missing_um,
                                      scl.expected_target_velocity_ums);
           active_event = EV_NONE;
+        } else if (cl == CL_ENCODER_FAULT) {
+          // Repetir el movimiento con un encoder que no mide duplicaría la dosis
+          LOG_DEBUG("[!FSM]: err=encoder st=%d", (int)current_state);
+          active_event = iEV_ENCODER_STALL;
         }
       }
 
@@ -601,8 +607,13 @@ void core1_main(void) {
 #endif
 
       if (gstat & (TMC_GSTAT_DRV_ERR | TMC_GSTAT_UV_CP)) {
-        if (active_event == EV_NONE && current_state != ST_FAULT)
-          active_event = iEV_ENCODER_FAULT;
+        // Se despacha acá: active_event se borra al iniciar el ciclo siguiente
+        if (current_state != ST_FAULT) {
+          LOG_DEBUG("[!TMC]: err=driver gstat=%lu st=%d", (unsigned long)gstat,
+                    (int)current_state);
+          logger_send_alarm(EV_ALARM_DRV_FAULT, 3, current_state, (float)gstat);
+          current_state = fsm_dispatch(&fsm_ctx, current_state, iEV_ENCODER_FAULT);
+        }
       }
       if (gstat & TMC_GSTAT_RESET)
         tmc2209_clear_gstat(global_motor, 1);
@@ -791,6 +802,25 @@ static void motor_driver_init(TMC2209_t *motor) {
 }
 
 // ---------------------------------------------------------------------------
+// STOP helpers
+// ---------------------------------------------------------------------------
+
+/* Comandos de configuración: valen aunque se hayan pedido antes de un STOP. */
+static bool cmd_survives_stop(Core1CmdID_t id) {
+  return id == CMD_ENC_RESET || id == CMD_SET_ADC_THRESHOLDS ||
+         id == CMD_SET_ANTIBOLUS_MODE;
+}
+
+/* Borra lo que quedaba pendiente del movimiento que STOP interrumpe: sin esto el
+ * plazo vencido lleva a ST_FAULT y el homing siguiente retoma la calibración. */
+static void cancel_motion(FsmCtx_t *ctx) {
+  ctx->is_calibrating = false;
+  ctx->deadline_active = false;
+  ctx->release_pending = false;
+  ctx->scl->waiting_for_correction = false;
+}
+
+// ---------------------------------------------------------------------------
 // Encoder helpers
 // ---------------------------------------------------------------------------
 
@@ -971,50 +1001,8 @@ static void tmc2209_move_linear_um_dma(TMC2209_t *motor, float target_um,
 // ---------------------------------------------------------------------------
 
 const char *get_state_name(Core1State_t state) {
-  switch (state) {
-  case ST_UNHOMED:
-    return "ST_UNHOMED";
-  case ST_HOMING:
-    return "ST_HOMING";
-  case ST_RELEASING_LSW_START:
-    return "ST_RELEASING_LSW_START";
-  case ST_READY_AT_HOME:
-    return "ST_READY_AT_HOME";
-  case ST_SEARCHING_SYRINGE:
-    return "ST_SEARCHING_SYRINGE";
-  case ST_SYRINGE_ENGAGED:
-    return "ST_SYRINGE_ENGAGED";
-  case ST_DISPENSING:
-    return "ST_DISPENSING";
-  case ST_DISPENSE_COMPLETED:
-    return "ST_DISPENSE_COMPLETED";
-  case ST_SET_NEW_DISPENSE:
-    return "ST_SET_NEW_DISPENSE";
-  case ST_SEARCHING_EOT:
-    return "ST_SEARCHING_EOT";
-  case ST_RELEASING_LSW_END:
-    return "ST_RELEASING_LSW_END";
-  case ST_END_OF_TRAVEL:
-    return "ST_END_OF_TRAVEL";
-  case ST_FAULT:
-    return "ST_FAULT";
-  case ST_OCCLUSION_STOPPING:
-    return "ST_OCCLUSION_STOPPING";
-  case ST_OCCLUSION_RELEASE:
-    return "ST_OCCLUSION_RELEASE";
-  case ST_OCCLUSION_PAUSED:
-    return "ST_OCCLUSION_PAUSED";
-  case ST_MANUAL_OVERRIDE:
-    return "ST_MANUAL_OVERRIDE";
-  case ST_CALIB_SEEK_START:
-    return "ST_CALIB_SEEK_START";
-  case ST_CALIB_SEEK_END:
-    return "ST_CALIB_SEEK_END";
-  case ST_BRAKING_LSW_START:
-    return "ST_BRAKING_LSW_START";
-  case ST_BRAKING_LSW_END:
-    return "ST_BRAKING_LSW_END";
-  default:
+  static const char *const NAMES[ST_COUNT] = FSM_STATE_NAMES;
+  if ((unsigned)state >= ST_COUNT || NAMES[state] == NULL)
     return "UNKNOWN_STATE";
-  }
+  return NAMES[state];
 }
