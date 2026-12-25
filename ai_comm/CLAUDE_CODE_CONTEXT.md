@@ -127,7 +127,8 @@ fsm_dispatch(ctx, state, event):
                        (LSW hit, fault, stall, timeout). Se SALTEA si state == ST_FAULT.
   2. TRANSITIONS[]   — primera fila con (from == state, trigger == event, guard OK).
                        La action se ejecuta ANTES del cambio de estado.
-  3. fsm_default_policy() — celda no cubierta → POL_IGNORE o POL_ILLEGAL (→ ST_FAULT).
+  3. fsm_default_policy() — celda no cubierta → hoy siempre POL_IGNORE (stub).
+                       POL_ILLEGAL → ST_FAULT está previsto, sin implementar.
                        No existe el "default: break" silencioso.
 ```
 

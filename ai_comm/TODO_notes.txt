@@ -32,6 +32,36 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-25)
     referencia contra 'simulate_switch()', una copia del switch viejo. Un error en las
     tablas reales no lo hace fallar. Falta el modo '--new' con 'fsm_dispatch()'; los
     'stubs/' de la auditoría ya permiten compilarlo en la PC.
+[ ] FSM de Core 1: defectos vistos al trazarla (2026-12-25, por lectura, sin probar en el equipo):
+    - Encoder sin señal desde el inicio: la detección de atasco (Layer 2, 'core1_main.c')
+      se arma recién con el primer cambio de cuenta y nunca salta. Al terminar, la corrección
+      de lazo cerrado cree que falta todo y repite el movimiento: posible DOBLE DOSIS.
+    - Error del TMC2209 (DRV_ERR/UV_CP): 'iEV_ENCODER_FAULT' se asigna después de
+      'fsm_dispatch()' y se borra al iniciar el ciclo siguiente. El motor no se detiene.
+    - Caudal muy bajo: 'ENCODER_STALL_WINDOW_MS' (300 ms) es menor que el tiempo entre
+      cuentas por debajo de ~1,9 um/s (~1,9 mL/h con 20 mL): termina en ST_FAULT.
+      El comentario de 'system_config.h' también está mal: 300 um/s son ~535 cuentas/s.
+    - STOP no limpia 'is_calibrating': tras cortar una calibración, el siguiente 'fsm_home'
+      sigue a ST_CALIB_SEEK_END y avanza hacia el otro extremo.
+    - STOP no limpia 'deadline_active': al vencer el plazo, ST_UNHOMED pasa solo a ST_FAULT.
+    - ST_SET_NEW_DISPENSE sin salida normal: 'cmd_gate' rechaza 'fsm_dispense' ahí y la tabla
+      no atiende 'fsm_reset'. Solo se sale con STOP o un movimiento de banco.
+    - 'cmd_gate' acepta y responde OK a comandos que la tabla ignora: 'fsm_search_eot' en
+      SYRINGE_ENGAGED, 'fsm_cont' en SET_NEW_DISPENSE y 'fsm_reset' en varios estados.
+    - De ST_FAULT se sale sin 'fsm_reset': con STOP o con comandos de banco, que mueven el motor.
+    - 'nsteps' contra un final de carrera no frena: 'tmc2209_abort_profile_dma()' solo actúa
+      sobre perfiles DMA. El motor empuja contra el tope hasta agotar los pasos o hasta
+      'BRAKE_DEADLINE_MS' (3 s), que lo lleva a ST_FAULT.
+    - Salida de los switches a 2000 Hz: usa los micropasos del movimiento anterior. Son
+      ~47 um/s con 1/16, pero ~372 um/s tras un homing (1/2). 'system_config.h' supone ~50.
+    - Alivio de oclusión: 'ADC_THRESH_OCC_RELEASE_V_DEFAULT' (0,3 V) es igual al umbral de
+      contacto y el retroceso no pasa del punto de contacto. Con la oclusión cerca de ese
+      punto puede no bajar del umbral y terminar en ST_FAULT. Definir valores con ensayos.
+    - 'config_set_adc_thresholds()' acepta cualquier valor positivo: con más de 3,3 V la
+      oclusión no se detecta nunca. Tampoco exige alivio < oclusión.
+    - 'fsm_default_policy()' devuelve siempre POL_IGNORE y POL_ILLEGAL no lleva a ST_FAULT:
+      una transición ilegal se ignora y 'err=illegal' nunca se imprime. La auditoría
+      ('test_fsm_audit.c') detecta filas agregadas o quitadas, no si falta alguna.
 
 ---------------------------------------------------------------
 1. PENDIENTE - Funcionalidad de Bomba y Control Clínico
