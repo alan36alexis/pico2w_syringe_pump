@@ -14,6 +14,15 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-25)
 [ ] 'EV_ACT_SYRINGE_DET' no tiene emisor: no hay detección de jeringa.
 [ ] Credenciales Wi-Fi de fábrica versionadas en 'headers/mqtt_client.h'.
 [ ] El checksum de 'SystemConfig_t' es una suma de bytes, no CRC32.
+[ ] Jeringa de 20 mL con dos diámetros (visto el 2026-12-24): el arranque usa 19,13 mm
+    ('core0_main.c') y la TFT 282,63 mm², que equivale a 18,97 mm ('ui_actions.c').
+    La dosis difiere 1,7 %. Unificar en una sola tabla.
+[ ] La TFT acepta dosis que no entran en el recorrido de 84 mm (visto el 2026-12-24):
+    solo compara el volumen con la capacidad de la jeringa (60 mL son 108 mm) y admite
+    hasta 105 mm en modo manual. El carro llegaría a LSW_END sin completar la dosis.
+    Validar contra el recorrido restante.
+[ ] Verificar en el equipo que la jeringa quede vacía justo en LSW_END: el volumen
+    restante del dashboard lo supone (MQTT_CONTRACT.md, sección 2.2).
 [ ] Log serie: impresiones fuera del formato '@s.d TAG : k=v' (visto el 2026-12-25):
     - 'tmc2209.c' tiene 'printf' propios; se ejecutarían en Core 1 con USE_UART_MODE false.
     - 'EV_ACT_LSW_END' no tiene emisor (nadie llama a 'logger_send_motor_*_hit()').
@@ -74,6 +83,8 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-25)
     - Implementación requerida:
       * 'pump_select_syringe,<diam_mm>,<capacity_ml>': valida y configura
         la jeringa comercial, calcula el área del pistón y persiste la selección.
+        Formato, validación y tópico 'setup' definidos en MQTT_CONTRACT.md, sección 2.2;
+        el simulador ya los implementa.
       * 'pump_start,<rate_ml_h>[,<vtbi_ml>]': traduce caudal clínico (mL/h)
         y volumen objetivo (mL) a desplazamiento lineal (um y um/s), valida
         límites fisiológicos y despacha la acción a la FSM vía cmd_gate.

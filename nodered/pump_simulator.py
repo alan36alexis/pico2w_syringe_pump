@@ -8,6 +8,7 @@ moderno multi-rate (EDA):
   - bj/{device_id}/telemetry/realtime (QoS 0, 500 ms)
   - bj/{device_id}/telemetry/diag     (QoS 0, 5000 ms)
   - bj/{device_id}/state              (QoS 1, retain: estado FSM actual)
+  - bj/{device_id}/setup              (QoS 1, retain: jeringa y recorrido; aún no está en el firmware)
   - bj/{device_id}/event              (QoS 1, por disparo: FSM transitions y alarmas)
   - bj/{device_id}/status             (QoS 1, retain: online/offline)
   - bj/{device_id}/cmd                (QoS 1, comandos con envelope {"cid":N,"cmd":"..."})
@@ -27,6 +28,7 @@ Comandos vía MQTT (tópico: bj/{device_id}/cmd):
     {"cid": 1, "cmd": "fsm_home,1500"}
     {"cid": 2, "cmd": "fsm_dispense,30000,500"}
     {"cid": 3, "cmd": "stop"}
+    {"cid": 4, "cmd": "pump_select_syringe,14.43,10"}   (aún no está en el firmware)
 
 Inyección de fallas / pruebas (tópico: bj/{device_id}/sim_fault):
     fault_occ          →  simula rampa de oclusión hidráulica
@@ -35,6 +37,7 @@ Inyección de fallas / pruebas (tópico: bj/{device_id}/sim_fault):
     infuse,<rate>,<vol>→  inicia infusión continua (mL/h, mL)
     bolus,<vol>,<rate> →  dispara bolo (mL, mL/h)
     purge              →  purga rápida
+    sim_load,<ml>      →  repone la jeringa con ese volumen
 """
 
 import argparse
@@ -71,6 +74,14 @@ OCC_THRESHOLDS = [225.0, 475.0, 725.0, 975.0]
 PURGE_FLOW_RATE_MLH = 1000.0
 PURGE_VOLUME_ML = 1.0
 KVO_FLOW_RATE_MLH = 1.0
+
+# Actuador lineal: recorrido entre finales de carrera y resolución del encoder
+TRAVEL_MM = 84.0
+ENCODER_UM_PER_COUNT = 0.5607
+
+# Límites aceptados por pump_select_syringe
+SYRINGE_DIAM_MM = (4.0, 35.0)
+SYRINGE_CAP_ML  = (1.0, 60.0)
 
 # Períodos de telemetría multi-rate EDA (ms)
 PERIOD_REALTIME_MS = 500
@@ -163,6 +174,10 @@ class PumpContext:
     elapsed_time_s:           float      = 0.0
     position_mm:              float      = 0.0
     encoder_count:            int        = 0
+    encoder_zero_mm:          float      = 0.0  # Origen fijado por fsm_enc_reset
+    carriage_mm:              float      = 0.0  # Posición física desde LSW_START
+    contact_mm:               Optional[float] = None  # position_mm al acoplar; None sin acople
+    travel_calibrated:        bool       = False
     speed_ums:                float      = 0.0
     progress_pct:             float      = 0.0
     fsm_state:                Core1State = Core1State.ST_READY_AT_HOME
@@ -229,8 +244,7 @@ class SyringePumpSimulator:
 
         self._ctx = PumpContext()
         self._t_start = time.monotonic()
-        self._syringe = SyringeProfile(diam_mm, cap_ml)
-        self._syringe_area_mm2 = self._calc_area(diam_mm)
+        self._set_syringe(diam_mm, cap_ml)
         self._pressure_model = PressureModel()
 
         self._event_queue: list = []
@@ -248,6 +262,65 @@ class SyringePumpSimulator:
         if self._syringe_area_mm2 <= 0:
             return 0.0
         return (volume_ml * 1000.0) / self._syringe_area_mm2
+
+    def _set_syringe(self, diam_mm: float, cap_ml: float):
+        self._syringe = SyringeProfile(diam_mm, cap_ml)
+        self._syringe_area_mm2 = self._calc_area(diam_mm)
+        self._load(cap_ml)
+
+    def _load(self, volume_ml: float):
+        """Jeringa recién colocada. Lo que no entra en el recorrido no se puede infundir."""
+        max_ml = TRAVEL_MM * self._syringe_area_mm2 / 1000.0
+        self._loaded_ml = min(volume_ml, self._syringe.max_capacity_ml, max_ml)
+        ctx = self._ctx
+        ctx.infused_volume_ml = ctx.target_volume_ml = ctx.current_rate_ml_h = 0.0
+        ctx.elapsed_time_s = ctx.progress_pct = 0.0
+        ctx.contact_mm = None
+        ctx.alarms.syringe_empty = False
+
+    def _plunger_mm(self) -> float:
+        """Dónde está el émbolo: vacía la jeringa justo al final del recorrido."""
+        return TRAVEL_MM - self._ml_to_mm(self._loaded_ml - self._ctx.infused_volume_ml)
+
+    def _move_to(self, carriage_mm: float):
+        ctx = self._ctx
+        ctx.carriage_mm = carriage_mm
+        ctx.position_mm = carriage_mm - ctx.encoder_zero_mm
+        ctx.encoder_count = round(ctx.position_mm * 1000.0 / ENCODER_UM_PER_COUNT)
+
+    def _engage(self):
+        """El carro toca el émbolo. Sin homing, la posición no tiene referencia."""
+        self._move_to(self._plunger_mm())
+        if self._ctx.encoder_zero_mm == 0.0:
+            self._ctx.contact_mm = self._ctx.position_mm
+
+    def _start_dispense(self, volume_ml: float, rate_ml_h: float):
+        ctx = self._ctx
+        if ctx.contact_mm is None:
+            self._engage()
+        ctx.target_volume_ml = min(ctx.infused_volume_ml + volume_ml, self._loaded_ml)
+        ctx.current_rate_ml_h = rate_ml_h
+        self._set_fsm_state(Core1State.ST_DISPENSING)
+
+    def _start_move(self, state: Core1State, duration_s: float, next_state: Core1State):
+        self._ctx.contact_mm = None
+        self._set_fsm_state(state)
+        self._state_timer = duration_s
+        self._pending_fsm_transition = next_state
+
+    def _advance_move(self, delta_s: float):
+        """Mueve el carro hacia el destino del estado, para llegar cuando vence el temporizador."""
+        st = self._ctx.fsm_state
+        if st in (Core1State.ST_HOMING, Core1State.ST_CALIB_SEEK_START):
+            target = 0.0
+        elif st == Core1State.ST_SEARCHING_SYRINGE:
+            target = self._plunger_mm()
+        elif st in (Core1State.ST_SEARCHING_EOT, Core1State.ST_CALIB_SEEK_END):
+            target = TRAVEL_MM
+        else:
+            return
+        pos = self._ctx.carriage_mm
+        self._move_to(pos + (target - pos) * min(1.0, delta_s / max(self._state_timer, 1e-6)))
 
     def _ml_h_to_um_s(self, rate_ml_h: float) -> float:
         mm_h = self._ml_to_mm(rate_ml_h)
@@ -299,7 +372,7 @@ class SyringePumpSimulator:
                 log.info(f"[{self.device_id}] Infusión objetivo completada")
 
         # 3. Límite de jeringa vacía / EOT
-        if ctx.infused_volume_ml >= self._syringe.max_capacity_ml:
+        if ctx.infused_volume_ml >= self._loaded_ml:
             if not alm.syringe_empty:
                 alm.syringe_empty = True
                 self._set_fsm_state(Core1State.ST_END_OF_TRAVEL)
@@ -317,22 +390,28 @@ class SyringePumpSimulator:
 
             # Manejo de transiciones diferidas (simula movimiento mecánico real)
             if self._pending_fsm_transition is not None:
+                self._advance_move(delta_s)
                 self._state_timer -= delta_s
                 if self._state_timer <= 0:
                     next_st = self._pending_fsm_transition
                     self._pending_fsm_transition = None
+                    if ctx.fsm_state == Core1State.ST_CALIB_SEEK_END:
+                        ctx.travel_calibrated = True
                     self._set_fsm_state(next_st)
 
                     # Encadenamientos de estados
-                    if next_st == Core1State.ST_HOMING:
-                        self._state_timer = 1.0
-                        self._pending_fsm_transition = Core1State.ST_RELEASING_LSW_START
-                    elif next_st == Core1State.ST_RELEASING_LSW_START:
+                    if next_st == Core1State.ST_RELEASING_LSW_START:
+                        ctx.encoder_zero_mm = 0.0
+                        self._move_to(0.0)
                         self._state_timer = 0.5
                         self._pending_fsm_transition = Core1State.ST_READY_AT_HOME
-                    elif next_st == Core1State.ST_SEARCHING_SYRINGE:
-                        self._state_timer = 1.2
-                        self._pending_fsm_transition = Core1State.ST_SYRINGE_ENGAGED
+                    elif next_st == Core1State.ST_SYRINGE_ENGAGED:
+                        self._engage()
+                    elif next_st == Core1State.ST_CALIB_SEEK_END:
+                        ctx.encoder_zero_mm = 0.0
+                        self._move_to(0.0)
+                        self._state_timer = 1.5
+                        self._pending_fsm_transition = Core1State.ST_END_OF_TRAVEL
                     elif next_st == Core1State.ST_OCCLUSION_RELEASE:
                         self._state_timer = 0.8
                         self._pending_fsm_transition = Core1State.ST_OCCLUSION_PAUSED
@@ -347,11 +426,9 @@ class SyringePumpSimulator:
                 ctx.elapsed_time_s += delta_s
                 rate_ml_s = ctx.current_rate_ml_h / 3600.0
                 delta_ml  = rate_ml_s * delta_s
-                ctx.infused_volume_ml += delta_ml
+                ctx.infused_volume_ml = min(ctx.infused_volume_ml + delta_ml, self._loaded_ml)
 
-                # Posición y encoder (suponiendo 1000 pulsos/mm)
-                ctx.position_mm = self._ml_to_mm(ctx.infused_volume_ml)
-                ctx.encoder_count = int(ctx.position_mm * 1000)
+                self._move_to(self._plunger_mm())
                 ctx.speed_ums = self._ml_h_to_um_s(ctx.current_rate_ml_h)
 
                 if ctx.target_volume_ml > 0:
@@ -418,6 +495,17 @@ class SyringePumpSimulator:
         with self._lock:
             return f'{{"fsm_state":{int(self._ctx.fsm_state)}}}'
 
+    def get_setup_json(self) -> str:
+        with self._lock:
+            ctx = self._ctx
+            return json.dumps({
+                "syringe_ml": self._syringe.max_capacity_ml,
+                "syringe_diam_mm": round(self._syringe.internal_diameter_mm, 2),
+                "travel_mm": TRAVEL_MM,
+                "travel_calibrated": int(ctx.travel_calibrated),
+                "contact_mm": None if ctx.contact_mm is None else round(ctx.contact_mm, 2)
+            })
+
     def get_realtime_json(self) -> str:
         with self._lock:
             ctx = self._ctx
@@ -426,12 +514,12 @@ class SyringePumpSimulator:
             if ctx.override_lsw_start is not None:
                 at_start = ctx.override_lsw_start
             else:
-                at_start = 1 if (ctx.fsm_state in (Core1State.ST_HOMING, Core1State.ST_RELEASING_LSW_START) or ctx.position_mm <= 0.05) else 0
+                at_start = 1 if (ctx.fsm_state in (Core1State.ST_HOMING, Core1State.ST_RELEASING_LSW_START) or ctx.carriage_mm <= 0.05) else 0
 
             if ctx.override_lsw_end is not None:
                 at_end = ctx.override_lsw_end
             else:
-                at_end = 1 if (ctx.fsm_state in (Core1State.ST_END_OF_TRAVEL, Core1State.ST_RELEASING_LSW_END) or ctx.position_mm >= 60.0) else 0
+                at_end = 1 if (ctx.fsm_state in (Core1State.ST_END_OF_TRAVEL, Core1State.ST_RELEASING_LSW_END) or ctx.carriage_mm >= TRAVEL_MM - 0.05) else 0
 
             # 2. ADC Channels (FRC_SENS GP26, BUB_SENS GP27, VIN_SENS GP28)
             p_ratio = min(max(ctx.current_pressure_mmhg / max(ctx.occlusion_threshold_mmhg, 100.0), 0.0), 1.25)
@@ -532,16 +620,12 @@ class SyringePumpSimulator:
 
             # FSM HOME
             if cmd.startswith("fsm_home"):
-                self._set_fsm_state(Core1State.ST_HOMING)
-                self._state_timer = 1.0
-                self._pending_fsm_transition = Core1State.ST_RELEASING_LSW_START
+                self._start_move(Core1State.ST_HOMING, 1.0, Core1State.ST_RELEASING_LSW_START)
                 return ("accepted", None)
 
             # FSM SEARCH SYRINGE
             if cmd.startswith("fsm_search,") or cmd == "fsm_search":
-                self._set_fsm_state(Core1State.ST_SEARCHING_SYRINGE)
-                self._state_timer = 1.2
-                self._pending_fsm_transition = Core1State.ST_SYRINGE_ENGAGED
+                self._start_move(Core1State.ST_SEARCHING_SYRINGE, 1.2, Core1State.ST_SYRINGE_ENGAGED)
                 return ("accepted", None)
 
             # FSM DISPENSE (fsm_dispense,TARGET_UM,VELOCITY_UMS)
@@ -554,11 +638,9 @@ class SyringePumpSimulator:
                         if self._syringe_area_mm2 > 0:
                             target_ml = (target_um / 1000.0) * self._syringe_area_mm2 / 1000.0
                             rate_ml_h = vel_ums * 3600.0 * self._syringe_area_mm2 / 1e6
-                            ctx.target_volume_ml  = min(ctx.infused_volume_ml + target_ml, self._syringe.max_capacity_ml)
-                            ctx.current_rate_ml_h = rate_ml_h
                             ctx.target_rate_ml_h  = rate_ml_h
                             ctx.session_id += 1
-                            self._set_fsm_state(Core1State.ST_DISPENSING)
+                            self._start_dispense(target_ml, rate_ml_h)
                             return ("accepted", None)
                     except ValueError:
                         pass
@@ -566,9 +648,7 @@ class SyringePumpSimulator:
 
             # FSM SEARCH EOT
             if cmd == "fsm_search_eot":
-                self._set_fsm_state(Core1State.ST_SEARCHING_EOT)
-                self._state_timer = 1.5
-                self._pending_fsm_transition = Core1State.ST_END_OF_TRAVEL
+                self._start_move(Core1State.ST_SEARCHING_EOT, 1.5, Core1State.ST_END_OF_TRAVEL)
                 return ("accepted", None)
 
             # FSM RESET
@@ -577,8 +657,9 @@ class SyringePumpSimulator:
                 ctx.target_volume_ml  = 0.0
                 ctx.current_rate_ml_h = 0.0
                 ctx.elapsed_time_s    = 0.0
-                ctx.position_mm       = 0.0
-                ctx.encoder_count     = 0
+                ctx.encoder_zero_mm   = 0.0
+                ctx.contact_mm        = None
+                self._move_to(0.0)
                 ctx.progress_pct      = 0.0
                 ctx.alarms            = PumpAlarms()
                 self._pressure_model.release()
@@ -604,11 +685,31 @@ class SyringePumpSimulator:
                 self._pending_fsm_transition = Core1State.ST_OCCLUSION_PAUSED
                 return ("accepted", None)
 
+            # Encoder a cero: no cambia el estado de la FSM ni el volumen infundido
+            if cmd.startswith("fsm_enc_reset"):
+                ctx.encoder_zero_mm = ctx.carriage_mm
+                ctx.contact_mm = None
+                self._move_to(ctx.carriage_mm)
+                return ("accepted", None)
+
+            # Selección de jeringa: solo sin jeringa acoplada (UNHOMED o en home)
+            if cmd.startswith("pump_select_syringe,"):
+                try:
+                    diam_mm, cap_ml = (float(x) for x in cmd.split(",")[1:])
+                except ValueError:
+                    return ("rejected", "bad_format")
+                if not (SYRINGE_DIAM_MM[0] <= diam_mm <= SYRINGE_DIAM_MM[1]
+                        and SYRINGE_CAP_ML[0] <= cap_ml <= SYRINGE_CAP_ML[1]):
+                    return ("rejected", "bad_format")
+                if ctx.fsm_state not in (Core1State.ST_UNHOMED, Core1State.ST_READY_AT_HOME):
+                    return ("rejected", "invalid_state")
+                self._set_syringe(diam_mm, cap_ml)
+                log.info(f"[{self.device_id}] Jeringa: Ø{diam_mm} mm, {cap_ml} mL, se pueden infundir {self._loaded_ml:.1f} mL")
+                return ("accepted", None)
+
             # FSM CALIBRATE
             if cmd.startswith("fsm_calibrate"):
-                self._set_fsm_state(Core1State.ST_CALIB_SEEK_START)
-                self._state_timer = 1.0
-                self._pending_fsm_transition = Core1State.ST_CALIB_SEEK_END
+                self._start_move(Core1State.ST_CALIB_SEEK_START, 1.0, Core1State.ST_CALIB_SEEK_END)
                 return ("accepted", None)
 
             # Fallback cinemático crudo: TARGET_UM,VELOCITY_UMS
@@ -620,9 +721,7 @@ class SyringePumpSimulator:
                         vel_ums   = float(parts[1])
                         target_ml = (target_um / 1000.0) * self._syringe_area_mm2 / 1000.0
                         rate_ml_h = vel_ums * 3600.0 * self._syringe_area_mm2 / 1e6
-                        ctx.target_volume_ml  = min(ctx.infused_volume_ml + target_ml, self._syringe.max_capacity_ml)
-                        ctx.current_rate_ml_h = rate_ml_h
-                        self._set_fsm_state(Core1State.ST_DISPENSING)
+                        self._start_dispense(target_ml, rate_ml_h)
                         return ("accepted", None)
                     except ValueError:
                         pass
@@ -710,6 +809,18 @@ class SyringePumpSimulator:
                         self._ctx.pcal_inputs[key] = val
                         log.info(f"[{self.device_id}] SIM: PCAL9555 {key} -> {val}")
 
+        elif cmd.startswith("sim_load,"):
+            try:
+                val = float(cmd[9:])
+            except ValueError:
+                val = 0.0
+            with self._lock:
+                ok = 0.0 < val <= self._syringe.max_capacity_ml and self._ctx.fsm_state in (
+                    Core1State.ST_UNHOMED, Core1State.ST_READY_AT_HOME)
+                if ok:
+                    self._load(val)
+            log.info(f"[{self.device_id}] SIM: carga de jeringa {cmd[9:]} mL -> {'ok' if ok else 'rechazada'}")
+
         elif cmd.startswith("sim_lsw,"):
             parts = cmd[8:].split(",")
             if len(parts) == 2:
@@ -727,11 +838,9 @@ class SyringePumpSimulator:
                 rate_ml_h = float(parts[0])
                 target_ml = float(parts[1])
                 with self._lock:
-                    self._ctx.target_volume_ml = min(self._ctx.infused_volume_ml + target_ml, self._syringe.max_capacity_ml)
-                    self._ctx.current_rate_ml_h = rate_ml_h
                     self._ctx.target_rate_ml_h  = rate_ml_h
                     self._ctx.session_id += 1
-                    self._set_fsm_state(Core1State.ST_DISPENSING)
+                    self._start_dispense(target_ml, rate_ml_h)
                 log.info(f"[{self.device_id}] SIM: Infundiendo {rate_ml_h:.1f} mL/h hasta {target_ml:.1f} mL")
 
         elif cmd.startswith("bolus,"):
@@ -739,16 +848,12 @@ class SyringePumpSimulator:
             if len(parts) == 2:
                 vol_ml, rate_ml_h = float(parts[0]), float(parts[1])
                 with self._lock:
-                    self._ctx.target_volume_ml = min(self._ctx.infused_volume_ml + vol_ml, self._syringe.max_capacity_ml)
-                    self._ctx.current_rate_ml_h = rate_ml_h
-                    self._set_fsm_state(Core1State.ST_DISPENSING)
+                    self._start_dispense(vol_ml, rate_ml_h)
                 log.info(f"[{self.device_id}] SIM: Bolo {vol_ml:.1f} mL @ {rate_ml_h:.1f} mL/h")
 
         elif cmd == "purge":
             with self._lock:
-                self._ctx.target_volume_ml = min(self._ctx.infused_volume_ml + PURGE_VOLUME_ML, self._syringe.max_capacity_ml)
-                self._ctx.current_rate_ml_h = PURGE_FLOW_RATE_MLH
-                self._set_fsm_state(Core1State.ST_DISPENSING)
+                self._start_dispense(PURGE_VOLUME_ML, PURGE_FLOW_RATE_MLH)
             log.info(f"[{self.device_id}] SIM: Purga")
 
         else:
@@ -770,6 +875,7 @@ class PumpMQTTClient:
         self.topic_realtime  = f"bj/{self._id}/telemetry/realtime"
         self.topic_diag      = f"bj/{self._id}/telemetry/diag"
         self.topic_state     = f"bj/{self._id}/state"
+        self.topic_setup     = f"bj/{self._id}/setup"
         self.topic_session   = f"bj/{self._id}/telemetry/session"
         self.topic_event     = f"bj/{self._id}/event"
         self.topic_status    = f"bj/{self._id}/status"
@@ -790,6 +896,7 @@ class PumpMQTTClient:
             retain=True
         )
 
+        self._setup_sent  = None
         self._connected   = False
         self._backoff_idx = 0
         self._stop_event  = threading.Event()
@@ -808,6 +915,7 @@ class PumpMQTTClient:
             )
 
             self._publish_state()
+            self._setup_sent = None  # Se vuelve a publicar en cada conexión
 
             client.subscribe(self.topic_cmd,       qos=1)
             client.subscribe(self.topic_sim_fault, qos=0)
@@ -817,6 +925,12 @@ class PumpMQTTClient:
 
     def _publish_state(self):
         self._client.publish(self.topic_state, self.sim.get_state_json(), qos=1, retain=True)
+
+    def _publish_setup_if_changed(self):
+        setup = self.sim.get_setup_json()
+        if setup != self._setup_sent:
+            self._client.publish(self.topic_setup, setup, qos=1, retain=True)
+            self._setup_sent = setup
 
     def _on_disconnect(self, client, userdata, rc):
         self._connected = False
@@ -896,6 +1010,7 @@ class PumpMQTTClient:
                     self._client.publish(self.topic_event, json.dumps(ev), qos=1)
                     if ev["type"] == "state":
                         self._publish_state()
+                self._publish_setup_if_changed()
             time.sleep(0.05)
 
     def run(self):

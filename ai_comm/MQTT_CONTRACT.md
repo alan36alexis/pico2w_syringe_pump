@@ -3,7 +3,7 @@
 Documento oficial de referencia para el firmware (Pico 2 W / RP2350), el simulador en Python y el dashboard (Node-RED).
 Todo mensaje MQTT del sistema debe conformar los esquemas, tipos y políticas definidos en este documento.
 
-**Última actualización:** 2026-12-23.
+**Última actualización:** 2026-12-24.
 
 ## Estado de implementación en el firmware
 
@@ -19,6 +19,7 @@ El contrato define el objetivo común. El simulador cubre más que el firmware; 
 | `vin_sens_v` / `vin_sens_raw` | Medido (promedio de 500 ms). Sin PCAL9555 (placa de desarrollo) queda el valor nominal |
 | `motor.stallguard` | Sin `ENABLE_STALLGUARD_LOG` es un valor fijo (240 en movimiento, 0 detenido) |
 | `sim_fault` | Solo lo atiende el simulador |
+| `setup` y `pump_select_syringe` | **Sin implementar.** Hoy solo en el simulador; ver sección 2.2 |
 
 > **Tópicos eliminados:** `bj/{id}/telemetry`, `bj/{id}/telemetry/sensors` y `bj/{id}/telemetry/motion`. Sus datos están en
 > `telemetry/session` (clínicos y cinemática) y `telemetry/realtime` (hardware). No reintroducirlos.
@@ -33,6 +34,7 @@ El contrato define el objetivo común. El simulador cubre más que el firmware; 
 | `bj/{device_id}/telemetry/session` | 0 | No | 1000 ms (1 Hz) | Pico / Sim → Dashboard | Datos clínicos y cinemática: volumen, caudal, presión, avance |
 | `bj/{device_id}/telemetry/diag`    | 0 | No | 5000 ms (0.2 Hz) | Pico / Sim → Dashboard | Diagnóstico: memoria, Wi-Fi, descartes MQTT y fallas del TMC2209 |
 | `bj/{device_id}/state`             | 1 | **Sí** | Por cambio y al conectar | Pico / Sim → Dashboard | Estado actual de la FSM |
+| `bj/{device_id}/setup`             | 1 | **Sí** | Por cambio y al conectar | Pico / Sim → Dashboard | Jeringa seleccionada y recorrido del actuador (pendiente en el firmware) |
 | `bj/{device_id}/event`             | 1 | No | Por evento | Pico / Sim → Dashboard | Transiciones de la FSM (Core 1) y alarmas IEC 60601-1-8 |
 | `bj/{device_id}/status`            | 1 | **Sí** | Conexión / LWT | Pico / Broker → Dashboard | Presencia del dispositivo (`online` / `offline`) |
 | `bj/{device_id}/cmd`               | 1 | No | Por disparo | Dashboard → Pico / Sim | Comandos de control clínico y configuración con `cid` |
@@ -55,7 +57,7 @@ Publicado cada **500 ms** (2 Hz) con QoS 0. Expone el estado eléctrico y físic
     "end": 0
   },
   "encoder": {
-    "count": 14500,
+    "count": 25861,
     "position_mm": 14.50
   },
   "adc": {
@@ -208,6 +210,51 @@ Al ser retenido sobrevive a la desconexión: solo es válido si `status` está `
 
 ---
 
+## 2.2 Jeringa y actuador: `bj/{device_id}/setup`
+
+> **Pendiente en el firmware.** El simulador ya lo implementa y sirve de referencia.
+
+QoS 1 y **retain = true**. Se publica al (re)conectar y cuando cambia algún campo. Son datos que casi no varían,
+por eso no van en `session`. El dashboard los necesita para dibujar a escala la jeringa y el carro.
+
+```json
+{"syringe_ml":20.0,"syringe_diam_mm":19.05,"travel_mm":84.0,"travel_calibrated":0,"contact_mm":13.83}
+```
+
+| Campo | Tipo | Unidad | Descripción | Origen en el firmware |
+|-------|------|--------|-------------|-----------------------|
+| `syringe_ml` | float | mL | Capacidad nominal | `Pump_SelectSyringe()` |
+| `syringe_diam_mm` | float | mm | Diámetro interno con el que se calcula la dosis | `Pump_SelectSyringe()` |
+| `travel_mm` | float | mm | Recorrido entre finales de carrera (84 mm nominal) | `DtoCalibration_t.travel_mm` (`EV_APP_CALIBRATION`) |
+| `travel_calibrated` | int (0/1) | — | 1 = medido con `fsm_calibrate`; 0 = nominal | `DtoCalibration_t.success` |
+| `contact_mm` | float o `null` | mm | `position_mm` al acoplar el émbolo (estado 4 → 5) | Primer `position_mm` de `EV_HW_CORE1_STATUS` recibido en estado 5: el motor ya está detenido |
+
+`contact_mm` vale `null` sin acople: al arrancar, al iniciar homing, búsqueda o calibración, y tras `fsm_reset`,
+`fsm_enc_reset` o un cambio de jeringa.
+
+**Cálculos del dashboard** (`área = π × diam² / 4`):
+* Volumen al acoplar: `(travel_mm − contact_mm) × área / 1000` mL.
+* Volumen restante: `(travel_mm − position_mm) × área / 1000` mL, con `contact_mm` distinto de `null`.
+* Máximo que se puede infundir: `travel_mm × área / 1000` mL. En jeringas de 50 y 60 mL es menor que la capacidad.
+
+Los tres suponen que la jeringa queda vacía justo en `LSW_END`. **A verificar en el equipo:** si depende de la
+jeringa, cada perfil necesita su propia posición de vacío y hay que agregarla a este mensaje.
+
+### Qué falta en el firmware
+
+1. `mqtt_topics.h`: accessor del tópico. Publicar con `mqtt_client_publish_critical()` y retain, también al reconectar.
+2. `cmd_dispatcher.c`: `pump_select_syringe` (sección 5.C). Se atiende en Core 0; no requiere cambios en la FSM.
+3. Una sola tabla de jeringas: hoy el arranque usa Ø 19,13 mm para 20 mL y la TFT un área de 282,63 mm² (Ø 18,97 mm).
+   La diferencia de área, y por lo tanto de dosis, es 1,7 %. La TFT debe seleccionar por la misma vía.
+4. Guardar la selección en flash (`SystemConfig_t`, según `MEMORY_CONTRACT.md`).
+5. Emitir `EV_APP_SESSION_*`: sin ellos `infused_ml`, `target_ml`, `rate_ml_h` y `elapsed_s` llegan en 0.
+6. Emitir las alarmas `occ` y `eot`, y calibrar `pressure_mmhg`.
+
+`position_mm`, `speed_ums`, `encoder.count`, `lsw`, `motor`, `frc_sens_v` y `bub_sens_v` ya se publican: el dibujo
+los usa sin cambios.
+
+---
+
 ## 3. Eventos y Alarmas: `bj/{device_id}/event`
 
 Publicado con **QoS 1** ante cambios discretos de estado de la FSM o disparo de alarmas clínicas. No utiliza flag retain.
@@ -317,12 +364,17 @@ o en caso de rechazo:
 | `fsm_reset` | Ninguno | Detener, limpiar fallas y volver a `ST_UNHOMED` (requiere homing; el simulador vuelve a `ST_READY_AT_HOME`) |
 | `fsm_calibrate` | `[<vel_move>,<vel_seek>]` | Iniciar calibración automática de longitud total |
 | `fsm_search_eot`| Ninguno | Búsqueda controlada de fin de carrera |
+| `pump_select_syringe` | `<diam_mm>,<capacidad_ml>` | Seleccionar jeringa. Ej.: `pump_select_syringe,14.43,10`. **Pendiente en el firmware** |
 | `config_thresholds` | `<v_syr>,<v_occ>,<v_rel>` | Configurar umbrales ADC de fuerza (V) |
 | `set_occ_thresh` | `<volts>` | Configurar umbral de oclusión (V) |
 | `config_antibolus`| `<auto\|manual>` | Habilitar o deshabilitar retroceso anti-bolus |
 | `config_wifi` | `<ssid>,<password>` | Configurar credenciales WiFi en caliente |
 | `config_mqtt` | `<ip>,<port>` | Configurar broker MQTT |
 | `config_save` | Ninguno | Persistir parámetros en memoria Flash |
+
+`pump_select_syringe` acepta diámetros de 4 a 35 mm y capacidades de 1 a 60 mL; fuera de rango o con otro formato
+responde `bad_format`. Solo se admite en `ST_UNHOMED` y `ST_READY_AT_HOME`; en otro estado responde `invalid_state`.
+Reinicia el volumen infundido y pone `contact_mm` en `null`. El cambio se confirma con `setup`.
 
 `fsm_home` y `fsm_search` sin velocidad devuelven `rejected`; con velocidad `0` usan el valor por defecto.
 El firmware usa el mismo parser para CLI y MQTT, por lo que también acepta por MQTT el resto de los comandos del README.
@@ -362,6 +414,7 @@ Publicado con **QoS 0** durante pruebas unitarias, de integración o validación
 | `sim_pcal,<pin>,<val>` | `sim_pcal,sw_detect_n,1` | Sobreescribe una entrada del expansor PCAL9555 (`sw_play_stop`, `sw_bolus`, `sw_detect_n`, `chrg_status`, `batt_install`). Permite probar el pulsador de encendido/apagado. |
 | `sim_tmc,<falla>[,<falla>]` | `sim_tmc,ot_warn` | Informa fallas del TMC2209 en `telemetry/diag`. No cambia el estado de la FSM. |
 | `sim_rssi,<dbm>` | `sim_rssi,-80` | Sobreescribe la señal Wi-Fi (`0` = sin dato). |
+| `sim_load,<ml>` | `sim_load,12` | Repone la jeringa con ese volumen (para probar una jeringa cargada a medias). Solo sin acoplar. |
 | `sim_lsw,<pin>,<val>` | `sim_lsw,start,1` | Sobreescribe los finales de carrera físicos (`start` o `end`) con 0 (libre) o 1 (activado). |
 
 ---

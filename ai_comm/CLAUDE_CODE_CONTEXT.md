@@ -8,7 +8,7 @@
 > **Leer completo antes de tocar cualquier archivo.** La sección 9 (Reglas invariantes)
 > es de cumplimiento obligatorio: un cambio que las viole se considera incorrecto aunque compile.
 
-**Última actualización:** 2026-12-23 (rama `main`)
+**Última actualización:** 2026-12-25 (rama `main`)
 
 ---
 
@@ -265,6 +265,7 @@ bj/{id}/status      QoS 1  retain 1   online/offline + LWT
 bj/{id}/cmd         QoS 1             envelope {"cid":N,"cmd":"..."} (texto plano solo para stop)
 bj/{id}/cmd/ack     QoS 1             {"cid":N,"result":"accepted"|"rejected","reason":"..."}
 bj/{id}/state       QoS 1  retain 1   {"fsm_state":N} — por transición y al conectar
+bj/{id}/setup       QoS 1  retain 1   jeringa, recorrido y acople — pendiente en el firmware (solo simulador)
 bj/{id}/event       QoS 1             transiciones FSM {"type":"state","from":N,"to":N}
                                       alarmas ("bub", "drv", "bat", "mains")
                                       e info de apagado (power_off_*)

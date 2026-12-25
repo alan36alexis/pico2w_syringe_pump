@@ -33,6 +33,7 @@ El stack definido en [`docker/docker-compose.yml`](docker-compose.yml) orquesta 
 * `bj/{id}/telemetry/session` (1000 ms, QoS 0): Infusión (`infused_ml`, `target_ml`, `rate_ml_h`, `elapsed_s`, `pressure_mmhg`, `position_mm`, `speed_ums`, `progress_pct`, `power_mode`, `charging`, `battery_pct`, `fsm_state`).
 * `bj/{id}/telemetry/diag` (5000 ms, QoS 0): Diagnóstico (memoria, señal Wi-Fi, descartes MQTT, fallas del TMC2209).
 * `bj/{id}/state` (Por cambio, QoS 1, retain): Estado actual de la FSM.
+* `bj/{id}/setup` (Por cambio, QoS 1, retain): Jeringa seleccionada, recorrido y posición de acople. Todavía no está en el firmware.
 * `bj/{id}/event` (Disparo, QoS 1): Transiciones FSM de Core 1 (0 a 20) y alarmas (`occ`, `bub`, `eot`, `drv`, `bat`, `mains`).
 * `bj/{id}/cmd` / `bj/{id}/cmd/ack` (Disparo, QoS 1): Comandos con envelope `{"cid": N, "cmd": "..."}` y acuses de recibo.
 * `bj/{id}/status` (LWT retain, QoS 1): Presencia del equipo (`online` / `offline`).
@@ -43,7 +44,11 @@ El stack definido en [`docker/docker-compose.yml`](docker-compose.yml) orquesta 
 ## 2. Requisitos Previos en Linux
 
 ### A. Docker y Docker Compose
-Asegúrate de tener instalados Docker Engine y el plugin Compose v2:
+En Ubuntu 24.04, instala Docker Engine y los plugins Compose v2 y Buildx:
+```bash
+sudo apt update && sudo apt install -y docker.io docker-compose-v2 docker-buildx
+```
+Verifica la instalación:
 ```bash
 docker --version
 docker compose version
@@ -135,12 +140,13 @@ docker compose logs -f
      👉 **[http://localhost:1880/dashboard](http://localhost:1880/dashboard)**
    * El encabezado, visible en todas las pestañas, tiene el **selector de bomba**, el estado de la conexión y el **STOP** de la bomba seleccionada.
      La selección es compartida por todos los navegadores abiertos; cada comando va a la bomba que mostraba la pantalla al presionar el botón.
-   * En la barra de navegación lateral izquierda encontrarás 5 secciones:
-     * **Monitor:** Badge de conexión, caudal instantáneo, curva de presión hidráulica a 2 Hz, estadísticas de infusión y pastillas de alarmas.
+   * En la barra de navegación lateral izquierda encontrarás 6 secciones:
+     * **Monitor:** Actuador lineal y jeringa a escala con sus sensores, selector de jeringa y botones "Ir a Home" y "Acoplar jeringa" (mueven el motor). Además, badge de conexión, caudal instantáneo, curva de presión hidráulica a 2 Hz, estadísticas de infusión y pastillas de alarmas.
      * **Control:** Mando de la máquina de estados FSM (`fsm_home`, `fsm_search`, `fsm_dispense`), parada de emergencia y disparo de fallas.
      * **Terminal:** Consola interactiva Pub-Sub MQTT (ícono `>_`). Permite suscribirse con patrones (`bj/#`, `bj/+/event`, etc.), filtrar payloads, ver el stream en tiempo real con marcas de tiempo y publicar comandos o fallas.
      * **Real-time:** Vista de depuración con todos los datos de la bomba seleccionada: hardware (finales de carrera, encoder, ADC, `PCAL9555`, TMC2209), infusión, energía, diagnóstico, estado, alarmas, último comando, eventos recientes y el último mensaje crudo de cada tópico.
      * **Gráficos:** Panel de tendencias históricas de los 3 canales ADC (`FRC_SENS`, `BUB_SENS`, `VIN_SENS`) con ventana deslizante de 1 hora (60 minutos) y botón de retorno rápido a Real-time. Accesible también desde el botón **Gráficos** de la tarjeta ADC.
+     * **Registros:** Telemetría de todas las bombas guardada en CSV (una fila cada 500 ms, en `/data/telemetry_logs` del volumen `nodered-data`). Permite descargar la sesión actual o un rango de fechas y borrar archivos. A los 7 días se comprimen a `.gz`. `docker compose down -v` los elimina.
 
 ---
 
@@ -294,6 +300,24 @@ mosquitto_pub -h localhost -t "bj/bj-deadbeef/sim_fault" -m "sim_pcal,sw_detect_
 # 5. Limpiar y volver a condiciones nominales (15.6V nominal):
 mosquitto_pub -h localhost -t "bj/bj-deadbeef/sim_fault" -m "fault_clear"
 ```
+
+---
+
+### Prueba 12: Selección de Jeringa
+Con la bomba en home (`ST_READY_AT_HOME`), selecciona una jeringa de 10 mL cargada con 5 mL y acóplala:
+```bash
+mosquitto_sub -h localhost -t "bj/bj-deadbeef/setup" -v &
+mosquitto_pub -h localhost -t "bj/bj-deadbeef/cmd" -m '{"cid":16,"cmd":"pump_select_syringe,14.43,10"}'
+mosquitto_pub -h localhost -t "bj/bj-deadbeef/sim_fault" -m "sim_load,5"
+mosquitto_pub -h localhost -t "bj/bj-deadbeef/cmd" -m '{"cid":17,"cmd":"fsm_search,1200"}'
+```
+**Resultado esperado:**
+* `setup` informa `"syringe_ml": 10.0` y, al acoplar, `"contact_mm": 53.43`.
+* Con la jeringa ya acoplada, otro `pump_select_syringe` se rechaza con `invalid_state`.
+* **Monitor** dibuja la jeringa de 10 mL a escala y muestra `Quedan 5.00 mL`.
+
+También se puede hacer desde **Monitor**: elige la jeringa, presiona **Usar esta jeringa** y luego **Acoplar jeringa**.
+Con una bomba cuyo firmware no publica `setup`, el selector queda deshabilitado y el dibujo usa una jeringa de 20 mL de referencia.
 
 ---
 
