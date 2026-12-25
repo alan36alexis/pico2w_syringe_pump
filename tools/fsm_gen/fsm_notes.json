@@ -1,0 +1,84 @@
+{
+  "states": {
+    "UNHOMED": {"run": "quieto", "dir": 0, "x": 45, "text": "El motor está quieto y retenido por el driver. La posición no es confiable hasta hacer homing.", "speed": "0", "pulses": "Ninguno: STEP queda en bajo", "tmc": ["Los del último movimiento", "El del último movimiento", "Baja a la de reposo (0,4 A) unos 0,4 s después de parar"], "note": "Recién encendido: 1/16 de paso y 0,3 A en reposo. Si el TMC2209 no respondió por UART al arrancar, ENA nunca se activa y el motor queda sin corriente. Tras un STOP, un switch pisado no vuelve a mover el carro."},
+    "HOMING": {"run": "marcha", "dir": -1, "x": 45, "text": "El motor retrocede hacia el switch de inicio, con un recorrido máximo de 105 mm.", "speed": "La de `fsm_home`: 1500 µm/s si no se indica, 4000 desde la TFT", "pulses": "Perfil trapezoidal por DMA: acelera, mantiene y frena a 10 000 µm/s²", "tmc": ["1/2 de paso", "SpreadCycle", "1,5 A en marcha, 0,4 A en reposo"], "note": "Ajuste del TMC para velocidades sobre 800 µm/s, como las dos de uso normal."},
+    "BRAKING_LSW_START": {"run": "freno", "dir": -1, "x": 17, "text": "El motor frena sobre el switch de inicio. Desde 1500 µm/s tarda unos 0,14 s.", "speed": "Bajando hasta detenerse", "pulses": "Rampa de frenado por DMA; con `nsteps` o a menos de 20 µm/s, corte directo", "tmc": ["Los del último movimiento", "El del último movimiento", "La del último movimiento"]},
+    "RELEASING_LSW_START": {"run": "marcha", "dir": 1, "x": 7, "text": "El motor espera 200 ms quieto y después avanza hasta soltar el switch de inicio.", "speed": "Depende de los micropasos heredados: 372 µm/s con 1/2, 93 con 1/8 y 47 con 1/16", "pulses": "Ráfaga del PIO a 2000 Hz, sin rampa", "tmc": ["Los del último movimiento", "El del último movimiento", "La del último movimiento"], "note": "La pausa protege a la caja reductora al invertir el giro. Tope: 1 000 000 de pasos o 60 s."},
+    "READY_AT_HOME": {"run": "quieto", "dir": 0, "x": 11, "text": "El motor está quieto junto al origen y retenido por el driver.", "speed": "0", "pulses": "Ninguno: STEP queda en bajo", "tmc": ["Los del último movimiento", "El del último movimiento", "Baja a la de reposo (0,4 A) unos 0,4 s después de parar"]},
+    "SEARCHING_SYRINGE": {"run": "marcha", "dir": 1, "x": 35, "text": "El motor avanza hasta tocar el émbolo, con un recorrido máximo de 90 mm.", "speed": "La de `fsm_search`: 200 µm/s si no se indica, 1200 desde la TFT", "pulses": "Perfil trapezoidal por DMA: acelera, mantiene y frena a 10 000 µm/s²", "tmc": ["1/16 a 200 µm/s; 1/2 a 1200", "StealthChop a 200 µm/s; SpreadCycle a 1200", "0,5 A a 200 µm/s; 1,5 A a 1200; 0,4 A en reposo"], "lsw": "Ocurre si no encuentra el émbolo y el recorrido útil es menor que los 90 mm de búsqueda.", "adc": "Si la fuerza nunca supera el umbral, al completar los 90 mm pasa igual a `SYRINGE_ENGAGED`."},
+    "SYRINGE_ENGAGED": {"run": "quieto", "dir": 0, "x": 50, "text": "El motor está quieto con el empujador apoyado en el émbolo. Al detectar el contacto los pulsos se cortan de golpe, sin rampa.", "speed": "0", "pulses": "Ninguno: STEP queda en bajo", "tmc": ["Los del último movimiento", "El del último movimiento", "Baja a la de reposo (0,4 A) unos 0,4 s después de parar"]},
+    "DISPENSING": {"run": "marcha", "dir": 1, "x": 62, "text": "El motor avanza y empuja el émbolo. Una dosis tiene de 1 a 5 tramos, cada uno con su distancia y su velocidad.", "speed": "La del tramo en curso", "pulses": "Perfil trapezoidal por DMA: acelera, mantiene y frena a 10 000 µm/s²", "tmc": ["Según la velocidad pedida", "StealthChop bajo 350 µm/s; SpreadCycle desde ahí", "0,5 a 1,5 A según la velocidad; 0,4 A en reposo"], "note": "Cada tramo apunta a la posición acumulada: el error de uno no pasa al siguiente. Al terminar cada uno, si faltan más de 10 µm hace un avance de corrección. Después del último sigue en `KVO` si `config_kvo` está activado; si no, pasa a `DISPENSE_COMPLETED`.", "lsw": "**La dosis queda incompleta** y se borran los tramos pendientes. Sale la alarma `eot`, pero no se informa cuánto faltó ni se puede reanudar. De ahí se sale con `fsm_home` o `fsm_reset`. Si coincide con una oclusión, manda el switch."},
+    "KVO": {"run": "marcha", "dir": 1, "x": 72, "text": "El motor avanza muy lento para mantener la vía abierta, sin límite de dosis.", "speed": "La de `fsm_kvo`, o el caudal de `config_kvo`: de 0,1 a 5 mL/h. Con la jeringa de 20 mL, 1 mL/h es cerca de 1 µm/s", "pulses": "Perfil trapezoidal por DMA: acelera, mantiene y frena a 10 000 µm/s²", "tmc": ["1/16 de paso", "StealthChop", "0,5 A en marcha, 0,4 A en reposo"], "note": "Sigue hasta un STOP, una dosis nueva o el fin del recorrido. Nunca se entra acá después de un STOP o una falla. El plazo máximo del movimiento es de unos 24 días.", "lsw": "Sale la alarma `eot`: el paciente deja de recibir la droga."},
+    "DISPENSE_COMPLETED": {"run": "quieto", "dir": 0, "x": 76, "text": "El motor está quieto al final de la dosis. El driver retiene la posición sobre el émbolo.", "speed": "0", "pulses": "Ninguno: STEP queda en bajo", "tmc": ["Los del último movimiento", "El del último movimiento", "Baja a la de reposo (0,4 A) unos 0,4 s después de parar"]},
+    "SET_NEW_DISPENSE": {"run": "quieto", "dir": 0, "x": 76, "text": "El motor sigue quieto y retenido, a la espera de otra dosis o de KVO.", "speed": "0", "pulses": "Ninguno: STEP queda en bajo", "tmc": ["Los del último movimiento", "El del último movimiento", "Baja a la de reposo (0,4 A) unos 0,4 s después de parar"]},
+    "SEARCHING_EOT": {"run": "marcha", "dir": 1, "x": 80, "text": "El motor avanza hacia el switch de fin, con un recorrido máximo de 105 mm.", "speed": "1200 µm/s, fija", "pulses": "Perfil trapezoidal por DMA: acelera, mantiene y frena a 10 000 µm/s²", "tmc": ["1/2 de paso", "SpreadCycle", "1,5 A en marcha, 0,4 A en reposo"]},
+    "BRAKING_LSW_END": {"run": "freno", "dir": 1, "x": 83, "text": "El motor frena sobre el switch de fin.", "speed": "Bajando hasta detenerse", "pulses": "Rampa de frenado por DMA; con `nsteps` o a menos de 20 µm/s, corte directo", "tmc": ["Los del último movimiento", "El del último movimiento", "La del último movimiento"]},
+    "RELEASING_LSW_END": {"run": "marcha", "dir": -1, "x": 93, "text": "El motor espera 200 ms quieto y después retrocede hasta soltar el switch de fin.", "speed": "Depende de los micropasos heredados: 372 µm/s con 1/2, 93 con 1/8 y 47 con 1/16", "pulses": "Ráfaga del PIO a 2000 Hz, sin rampa", "tmc": ["Los del último movimiento", "El del último movimiento", "La del último movimiento"], "note": "La pausa protege a la caja reductora al invertir el giro. Tope: 1 000 000 de pasos o 60 s."},
+    "END_OF_TRAVEL": {"run": "quieto", "dir": 0, "x": 89, "text": "El motor está quieto junto al extremo final y retenido por el driver.", "speed": "0", "pulses": "Ninguno: STEP queda en bajo", "tmc": ["Los del último movimiento", "El del último movimiento", "Baja a la de reposo (0,4 A) unos 0,4 s después de parar"]},
+    "FAULT": {"run": "quieto", "dir": 0, "x": 55, "text": "Los pulsos se cortaron de golpe, sin rampa. El motor está quieto, pero sigue energizado.", "speed": "0", "pulses": "Ninguno: STEP queda en bajo", "tmc": ["Los del último movimiento", "El del último movimiento", "Baja a la de reposo (0,4 A) unos 0,4 s después de parar"], "note": "El firmware no desactiva ENA: la corriente de reposo mantiene la posición y también la presión que haya en la jeringa."},
+    "OCCLUSION_STOPPING": {"run": "freno", "dir": 1, "x": 66, "text": "El motor frena por la oclusión y después queda quieto.", "speed": "Bajando hasta detenerse", "pulses": "Rampa de frenado por DMA; con `nsteps` o a menos de 20 µm/s, corte directo", "tmc": ["Los del último movimiento", "El del último movimiento", "La del último movimiento"], "note": "Con anti-bolo automático retrocede apenas se detiene. En modo manual queda retenido, con la presión sostenida, hasta recibir `fsm_occ_rel`.", "lsw": "Se pierde el alivio de la presión y la dosis no se puede reanudar. Sale la alarma `eot`."},
+    "OCCLUSION_RELEASE": {"run": "marcha", "dir": -1, "x": 62, "text": "El motor retrocede para aliviar la presión, 5 mm como máximo y sin pasar el punto de contacto con el émbolo.", "speed": "200 µm/s, fija", "pulses": "Perfil trapezoidal por DMA: acelera, mantiene y frena a 10 000 µm/s²", "tmc": ["1/16 de paso", "StealthChop", "0,5 A en marcha, 0,4 A en reposo"], "lsw": "La dosis no se puede reanudar.", "adc": "Si termina el retroceso sin bajar del umbral, pasa a `FAULT`. De fábrica este umbral es igual al de contacto, y el retroceso no pasa del punto de contacto: el margen es muy chico."},
+    "OCCLUSION_PAUSED": {"run": "quieto", "dir": 0, "x": 58, "text": "El motor está quieto, con la presión ya aliviada.", "speed": "0", "pulses": "Ninguno: STEP queda en bajo", "tmc": ["Los del último movimiento", "El del último movimiento", "Baja a la de reposo (0,4 A) unos 0,4 s después de parar"], "note": "`fsm_resume` termina el tramo interrumpido y los que faltan, o vuelve al KVO. No vuelve a mirar la presión: si sigue alta, se detecta otra vez al infundir. En KVO tarda minutos en recuperar el retroceso."},
+    "MANUAL_OVERRIDE": {"run": "marcha", "dir": 2, "x": 50, "text": "El motor ejecuta un movimiento de banco, en cualquier sentido, y queda quieto al terminar.", "speed": "`home_start` y `home_end`: 1500 µm/s, fija. El resto: la pedida", "pulses": "Perfil por DMA; con `nsteps`, ráfaga del PIO sin rampa", "tmc": ["Según la velocidad; con `nsteps`, los heredados", "Según la velocidad; con `nsteps`, el heredado", "Según la velocidad; con `nsteps`, la heredada"], "note": "Estos comandos no activan por sí mismos el plazo máximo ni la detección de atasco."},
+    "CALIB_SEEK_START": {"run": "marcha", "dir": -1, "x": 40, "text": "El motor retrocede hacia el switch de inicio para tomar el cero de la calibración.", "speed": "200 µm/s si no se indica otra", "pulses": "Perfil trapezoidal por DMA: acelera, mantiene y frena a 10 000 µm/s²", "tmc": ["1/16 de paso", "StealthChop", "0,5 A en marcha, 0,4 A en reposo"]},
+    "CALIB_SEEK_END": {"run": "marcha", "dir": 1, "x": 50, "text": "El motor avanza de punta a punta mientras el encoder mide el recorrido.", "speed": "100 µm/s si no se indica otra", "pulses": "Perfil trapezoidal por DMA: acelera, mantiene y frena a 10 000 µm/s²", "tmc": ["1/16 de paso", "StealthChop", "0,5 A en marcha, 0,4 A en reposo"]}
+  },
+  "changes": [
+    {
+      "date": "25/12/2026",
+      "title": "Dosis en tramos y KVO",
+      "items": [
+        "`fsm_dispense` acepta de 1 a 5 tramos. STOP, `fsm_reset`, una falla o un final de carrera borran los pendientes.",
+        "Estado nuevo `KVO`, con `fsm_kvo` o al terminar la dosis con `config_kvo` (de fábrica, desactivado).",
+        "`SET_NEW_DISPENSE` ya tiene salida: acepta otra dosis, KVO y `fsm_reset`.",
+        "Llegar al switch de fin mientras infunde genera la alarma `eot`.",
+        "Una dosis que no entra en el recorrido que queda se rechaza antes de mover (`exceeds_travel`).",
+        "`nsteps` se detiene contra un final de carrera, y el freno a baja velocidad ya no tarda minutos."
+      ]
+    },
+    {
+      "date": "25/12/2026",
+      "title": "Fallas y STOP",
+      "items": [
+        "Un error del TMC2209 (`DRV_ERR` o `UV_CP`) ahora lleva a `FAULT`.",
+        "Con el encoder desconectado ya no se repite la dosis: se detecta el atasco desde el arranque del movimiento.",
+        "La detección de atasco se mide en distancia: los caudales muy bajos ya no terminan en `FAULT`.",
+        "STOP cancela la calibración y el plazo pendiente."
+      ]
+    }
+  ],
+  "issues": [
+    [
+      "La burbuja no detiene el motor.",
+      "Solo emite la alarma; ningún estado la atiende."
+    ],
+    [
+      "No hay pausa.",
+      "La única es la de oclusión. El botón de pausa de la TFT envía un comando que el firmware no reconoce y el motor sigue."
+    ],
+    [
+      "`nsteps` con cantidad negativa avanza en lugar de retroceder.",
+      "Reproducido en simulación. Lo mismo con retrocesos de banco de menos de 100 micropasos."
+    ],
+    [
+      "De `FAULT` se sale sin `fsm_reset`.",
+      "Alcanza con STOP o con un comando de banco, que además mueve el motor."
+    ],
+    [
+      "El alivio de la oclusión puede terminar en `FAULT`.",
+      "El umbral de alivio es igual al de contacto y el retroceso no pasa del punto de contacto."
+    ],
+    [
+      "Los umbrales de fuerza no se validan.",
+      "Se acepta cualquier valor positivo: con más de 3,3 V la oclusión no se detecta nunca."
+    ],
+    [
+      "Un comando puede perderse.",
+      "Si llega en el mismo ciclo de 10 ms que un sensor o el final de un movimiento, se descarta aunque ya se respondió OK."
+    ],
+    [
+      "Perder la comunicación con el TMC2209 no se detecta.",
+      "Una lectura fallida por UART se interpreta como «sin fallas»."
+    ]
+  ]
+}

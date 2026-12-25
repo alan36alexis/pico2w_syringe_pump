@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><title>FSM del motor, Core 1 (actual)</title>
+<meta name="claude:search" content="Diagrama de estados de la FSM de Core 1 que mueve el motor de una bomba de infusión a jeringa, al día con el código. Muestra @@STATES@@ estados y sus transiciones como un plano de subte; al tocar un estado se abre una ventana con el movimiento del motor, el ajuste del TMC2209, los umbrales del ADC y sus salidas. Incluye dosis en tramos, KVO, comandos, cambios y defectos conocidos. También: máquina de estados, state machine, statechart.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=Roboto+Condensed:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#101216,#f2f3f5);--mut:light-dark(#555b66,#a8afbb);--rule:light-dark(#d9dce1,#303640);--card:light-dark(#fff,#181c23);
+--ref:light-dark(#0a5cff,#5b93ff);--cal:light-dark(#b87700,#ffb400);--inf:light-dark(#008f50,#1fc274);--occ:light-dark(#8a2be2,#b983ff);--end:light-dark(#0089a8,#2fc3e3);--flt:light-dark(#d81e17,#ff625c);--man:light-dark(#101216,#f2f3f5);
+--cond:"Roboto Condensed","Arial Narrow","Liberation Sans Narrow","DejaVu Sans Condensed",sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.w{max-width:1240px;margin:auto;padding-inline:20px}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;font-weight:800;margin:32px 0 12px}
+h2{font-size:28px;line-height:1.15;font-weight:800;margin:56px 0 10px}
+p{max-width:70ch;margin:0 0 12px}
+code{font:600 .96em var(--cond);overflow-wrap:anywhere}small{font-size:14px;color:var(--mut)}
+.bar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin:18px 0 8px}
+select,button{font:600 16px Figtree,system-ui,sans-serif;min-height:44px;padding:0 14px;border:2px solid var(--ink);border-radius:8px;background:var(--bg);color:var(--ink);max-width:100%}
+button{cursor:pointer}:focus-visible{outline:3px solid var(--ref);outline-offset:2px}
+.ref{--c:var(--ref)}.cal{--c:var(--cal)}.inf{--c:var(--inf)}.occ{--c:var(--occ)}.end{--c:var(--end)}.flt{--c:var(--flt)}.man{--c:var(--man)}
+#cv{overflow:auto;border-block:1px solid var(--rule);padding:8px 16px}#cv>svg{display:block;margin:auto}
+@@CSS@@.n,.n.drag{cursor:pointer}.plug,#wire{display:none}
+#ev td:first-child{white-space:nowrap}.key{display:flex;flex-wrap:wrap;gap:6px 20px;margin:14px 0;font-size:15px}.key span::before{content:"";display:inline-block;width:22px;height:5px;border-radius:3px;background:var(--c);vertical-align:middle;margin-inline-end:8px}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:start;vertical-align:top;padding:9px 14px 9px 0;border-bottom:1px solid var(--rule)}th{font-weight:800;border-bottom:2px solid var(--ink)}
+.bad{color:var(--flt)}ul.x{padding-left:22px;max-width:78ch;margin:0 0 12px}ul.x li{margin-bottom:8px}h3.d{font-size:18px;margin:22px 0 8px}h3.d small{font-weight:400}
+#win{position:fixed;z-index:9;bottom:16px;width:min(420px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;background:var(--card);border:3px solid var(--c);border-radius:12px;padding:16px 18px 18px;box-shadow:0 12px 40px #0006}
+#win.t{bottom:auto;top:16px}#win.r{right:16px}#win.l{left:16px}#win header{display:flex;gap:10px;align-items:start;justify-content:space-between}
+#win h3{font:700 22px/1.15 var(--cond);margin:8px 0 0;overflow-wrap:anywhere}#win header button{border:0;width:44px;height:44px;padding:0;font-size:26px;line-height:1;margin:-6px 0 0;flex:none;background:none}#win header div{display:flex;flex:none;margin-right:-8px}#win.min{width:min(420px,calc(100vw - 32px))!important;padding-bottom:10px}#win.min #wb{display:none}
+#wb{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}#wb>section+section{border-top:3px solid var(--c);padding-top:12px}#wb svg{display:block;width:100%;height:auto;margin:8px 0}#wb svg text{font-size:13px}
+#win h4{font:700 18px/1.2 var(--cond);margin:0 0 6px}#win p{font-size:15px;line-height:1.45;margin:8px 0 0}#win p.lead{font-weight:600;font-size:16px;margin:0 0 10px}#win ol{margin:0;padding-left:20px;font-size:15px;line-height:1.45}
+#win dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 14px;margin:0;font-size:15px;line-height:1.4}dt,dd{margin:0;padding:7px 0;border-top:1px solid var(--rule)}dt{color:var(--mut)}.adc+.adc{margin-top:18px}
+.outs{list-style:none;margin:0;padding:0;font-size:15px;line-height:1.4}.outs li{border-top:1px solid var(--rule);padding:7px 0}.outs small{display:block}.to{color:var(--c)}
+@media(min-width:1000px){#win.two{width:800px}#win.two #wb{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 28px}#win.two .side{border:0!important;padding:8px 0 0!important}#win.two .full{grid-column:1/-1}}
+@media(max-width:600px){#win,#win.l,#win.r{left:8px;right:8px;width:auto;max-height:62dvh}#win{bottom:8px}#win.t{top:8px;bottom:auto}
+.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;color:var(--mut)}}
+footer{margin:48px 0 40px;color:var(--mut);font-size:14px}
+</style></head><body>
+<div class="w"><h1>FSM del motor, Core 1</h1>
+<p>@@STATES@@ estados y @@ROWS@@ transiciones, generados desde el código. Tocá un estado para ver qué hacen el motor y el TMC2209, qué sensores mira y por dónde sale. Tocá una flecha para ver esa transición.</p>
+<div class="bar"><label for="st">Resaltar estado</label><select id="st"><option value="">Todos</option></select><button id="fit" type="button" aria-pressed="false">Ver entero</button></div></div>
+<div id="cv" tabindex="0" role="region" aria-label="Diagrama, se desplaza en horizontal"></div>
+<div class="w"><div class="key" id="key"></div>
+<p><b>Cómo leerlo.</b> Un círculo hueco es una entrada desde cualquier estado, salvo <code>FAULT</code> si no se aclara. La línea punteada marca los cambios que hace <code>core1_main.c</code> sin pasar por la tabla. Los renglones al pie de un estado son salidas que no se dibujan con flecha. Se omiten los prefijos <code>ST_</code>, <code>EV_</code> e <code>iEV_</code>.</p>
+<p><b>Orden.</b> Cada ciclo, de unos 10 ms, atiende un solo evento: primero un final de carrera, después un sensor y por último un comando. Se prueban las reglas globales y luego las del estado actual, de arriba hacia abajo. Si ninguna coincide, no hace nada.</p>
+
+<h2>Qué cambió</h2><div id="chg"></div>
+
+<h2>Cómo se ajusta el TMC2209</h2>
+<p>El ajuste depende de la velocidad pedida, no del estado. Antes de cada movimiento lineal el firmware corta los pulsos y escribe por UART la corriente, el modo y los micropasos. <code>nsteps</code> y la salida de los switches no escriben nada: heredan el ajuste anterior.</p>
+<table class="stack"><thead><tr><th>Velocidad</th><th>Micropasos</th><th>Modo</th><th>Corriente en marcha</th></tr></thead><tbody>
+<tr><td>Menos de 350 µm/s</td><td>1/16</td><td>StealthChop</td><td>0,5 A</td></tr>
+<tr><td>350 a 550 µm/s</td><td>1/16</td><td>SpreadCycle</td><td>1,0 A</td></tr>
+<tr><td>Más de 550, hasta 800 µm/s</td><td>1/8</td><td>SpreadCycle</td><td>1,5 A</td></tr>
+<tr><td>Más de 800 µm/s</td><td>1/2</td><td>SpreadCycle</td><td>1,5 A</td></tr></tbody></table>
+<p style="margin-top:12px"><small>En reposo, 0,4 A. Son los valores que programa el firmware, no mediciones.</small></p>
+
+<h2>Qué dispara cada evento interno</h2>
+<table class="stack"><thead><tr><th>Evento</th><th>Condición</th><th>Se atiende en</th></tr></thead><tbody id="ev"></tbody></table>
+<p style="margin-top:12px"><small>Los umbrales de fuerza son los de fábrica y se cambian por comando.</small></p>
+
+<h2>Comandos: qué deja pasar Core 0 y qué atiende la tabla</h2>
+<table class="stack"><thead><tr><th>Comando</th><th>Lo acepta <code>cmd_gate</code> en</th><th>Tiene transición en</th></tr></thead><tbody id="cm"></tbody></table>
+<p style="margin-top:12px"><small>En rojo, los estados donde se acepta el comando pero la FSM no hace nada con él. <code>stop</code> se acepta siempre y no pasa por la tabla.</small></p>
+
+<h2>Defectos conocidos</h2>
+<p>Salen de leer el código y de simularlo. Ninguno se probó en el equipo.</p><ul class="x" id="iss"></ul>
+<footer>Generado con tools/fsm_gen/fsm_diagram.py desde fsm.json. Las distancias, velocidades y corrientes son las que programa el firmware.</footer></div>
+<section id="win" role="dialog" aria-labelledby="wh" hidden><header><h3 id="wh"></h3><div><button id="wm" type="button" aria-label="Minimizar ventana" aria-expanded="true" aria-controls="wb">−</button><button id="wx" type="button" aria-label="Cerrar ventana">×</button></div></header><div id="wb"></div></section>
+<script>
+'use strict';
+const D=@@DATA@@;
+const $=i=>document.getElementById(i),simMark=()=>{};
+@@ENGINE@@
+/* ---------- página ---------- */
+info={catalog:D.catalog,protected:D.protected};S={model:tag(D.model),layout:D.layout};base={model:D.model,layout:D.layout};
+const N=D.notes,md=t=>esc(t).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*(.+?)\*\*/g,'<b>$1</b>'),name=n=>`<code>${esc(short(n))}</code>`,cap=t=>t[0].toUpperCase()+t.slice(1);
+const RUN={marcha:'En marcha',freno:'Frenando',quieto:'Quieto, retenido'},DIRS={'1':'Avanza, hacia el switch de fin','-1':'Retrocede, hacia el switch de inicio','0':'Ninguno','2':'El que pida el comando'};
+const PIN={force:'Fuerza: GP26, canal 0',bubble:'Burbuja: GP27, canal 1',supply:'Alimentación: GP28, canal 2',position:'Posición del encoder',time:'Tiempo en el estado'},SET={contact:'set_syringe_thresh,V',occlusion:'set_occ_thresh,V',occ_release:'set_occ_rel_thresh,V'};
+const dl=r=>`<dl>${r.map(([k,v])=>`<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+const rail=m=>{const x=20+m.x*3.4,y=44,ds=m.dir===2?[1,-1]:m.dir?[m.dir]:[];
+ return`<svg viewBox="0 0 380 92" role="img" aria-label="Carro: ${RUN[m.run]}. ${DIRS[m.dir]}"><path d="M8 66H372" stroke="var(--mut)" stroke-width="4"/><path d="M12 66V50M368 66V50" stroke="var(--ink)" stroke-width="6"/><text x="8" y="86">Inicio</text><text x="372" y="86" text-anchor="end">Fin</text><rect x="${x-18}" y="24" width="36" height="40" rx="6" fill="var(--c)"/>${ds.map(s=>`<path d="M${x+s*22} ${y}h${s*30}" stroke="var(--c)" stroke-width="5"${m.run==='freno'?' stroke-dasharray="7 5"':''}/><path d="M${x+s*52} ${y-8}l${s*12} 8l${-s*12} 8z" fill="var(--c)"/>`).join('')}<text x="${Math.min(300,Math.max(80,x))}" y="16" text-anchor="middle">${RUN[m.run]}</text></svg>`};
+const gauge=(u,op,max,unit)=>{const x=10+u/max*360,x0=op==='>'?x:10,x1=op==='>'?370:x,t=num(u);
+ return`<svg viewBox="0 0 380 46" role="img" aria-label="Dispara con ${op==='>'?'más':'menos'} de ${t} ${unit}"><rect x="10" y="4" width="360" height="16" rx="3" fill="var(--rule)"/><rect x="${x0}" y="4" width="${x1-x0}" height="16" fill="var(--c)"/><path d="M${x} 0V25" stroke="var(--ink)" stroke-width="3"/><text x="${x}" y="40" text-anchor="middle" font-weight="700">${t} ${unit}</text>${x>45?'<text x="10" y="40">0</text>':''}<text x="370" y="40" text-anchor="end">${num(max)} ${unit}</text></svg>`};
+/* Detectores que el estado usa; la burbuja no es un detector, solo alarma */
+function sensors(n){const out=S.model.detectors.flatMap(d=>S.model.transitions.filter(r=>r.from===n&&r.event===d.event).slice(0,1).map(r=>{
+  const c=D.catalog.sensors[d.sensor],t=D.catalog.thresholds[d.threshold],u=t?t.default:d.threshold;
+  return`<div class="adc"><h4>${PIN[d.sensor]}</h4>${u==null?'':gauge(u,d.op,c.max,c.unit)}${dl([['Dispara',`${name(d.event)} → ${name(r.to)}`],['Condición',`${d.op==='>'?'Más':'Menos'} de ${thrText(d)}`],['Filtro',d.samples===1?'Ninguno: alcanza con una lectura':`${d.samples} lecturas seguidas, una por ciclo`],...(SET[d.threshold]?[['Se cambia con',`<code>${SET[d.threshold]}</code>`]]:[])])}</div>`}));
+ if(['ST_DISPENSING','ST_KVO'].includes(n)&&!S.model.detectors.some(d=>d.sensor==='bubble'))out.push(`<div class="adc"><h4>${PIN.bubble}</h4>${gauge(1.5,'<',3.3,'V')}<p>Con aire solo emite la alarma <code>bub</code>. No hay transición: <b>el motor sigue infundiendo</b>.</p></div>`);
+ return out}
+function lsw(n){return derived().filter(r=>r.from===n).map(r=>{const end=r.event.includes('END');return`<h4>Si toca el switch de ${end?'fin':'inicio'}</h4><ol><li>Pasa a ${name(r.to)} y frena.</li><li>Espera 200 ms y ${end?'retrocede':'avanza'} hasta soltar el switch.</li><li>Queda quieto en ${name(end?'ST_END_OF_TRAVEL':'ST_READY_AT_HOME')}${n==='ST_CALIB_SEEK_START'?', o sigue con <code>CALIB_SEEK_END</code> si está calibrando':''}.</li></ol>`}).join('')}
+const out=(r,from)=>`<li><b>${name(r.event)}</b>${r.guard?`, ${esc(gd(r.guard).desc)}`:''} → <b class="to ${colorOf(r.to)}">${name(r.to)}</b><small>${esc(act(r.action).desc)}</small></li>`;
+function stateHtml(n){const m=N.states[short(n)],q=sensors(n),l=lsw(n),o=S.model.transitions.filter(r=>r.from===n);
+ return[`<section>${rail(m)}<p class="lead">${md(m.text)}</p>${dl([['Sentido',DIRS[m.dir]],['Velocidad',md(m.speed)],['Pulsos',md(m.pulses)],['Micropasos',md(m.tmc[0])],['Modo del TMC',md(m.tmc[1])],['Corriente',md(m.tmc[2])]])}${m.note?`<p>${md(m.note)}</p>`:''}</section>`,
+  q.length?`<section class="side">${q.join('')}${m.adc?`<p>${md(m.adc)}</p>`:''}</section>`:'',l?`<section class="full">${l}${m.lsw?`<p>${md(m.lsw)}</p>`:''}</section>`:'',
+  `<section class="full"><h4>Salidas</h4><ul class="outs">${o.map(out).join('')}</ul></section>`].join('')}
+function rowHtml(r){const e=ev(r.event);return`<section>${dl([['Desde',r.from?name(r.from):n0(r)],['Evento',`${name(r.event)}<br>${/^EV_CMD/.test(r.event)?`Comando <code>${esc(e.desc)}</code>`:esc(e.desc)}`],...(condText(r.event)?[['Condición',esc(cap(condText(r.event)))]]:[]),...(r.guard?[['Solo si',esc(cap(gd(r.guard).desc))]]:[]),['Acción',esc(act(r.action).desc)],['Hacia',name(r.to)]])}</section>`}
+const n0=()=>'Cualquier estado, salvo <code>FAULT</code>';
+const win=$('win'),cv=$('cv');let from=null,fit=false,min=false;
+/* Minimizada, la ventana deja solo el título y sigue así al elegir otro estado */
+function setMin(v){min=v;win.classList.toggle('min',v);const b=$('wm');b.textContent=v?'+':'−';b.setAttribute('aria-expanded',!v);b.setAttribute('aria-label',v?'Restaurar ventana':'Minimizar ventana')}
+function show(s,rows){sel=s?{s}:rows?{r:rows[0]._k}:null;$('st').value=s||'';draw();if(!sel){win.hidden=true;return}
+ const el=s?cv.querySelector(`.n[data-s="${s}"]`):cv.querySelector('.e.sel')||cv.querySelector(`.n[data-s="${rows[0].to}"]`),b=el.getBoundingClientRect(),x=b.left+b.width/2,y=b.top+b.height/2,right=x>innerWidth/2,two=!!s&&sensors(s).length>0;
+ win.className=`${colorOf(s||rows[0].to)} ${right?'l':'r'}${y>innerHeight/2?' t':''}${two?' two':''}${min?' min':''}`;const fr=(right?b.left:innerWidth-b.right)-32;win.style.width=two&&fr>=640&&fr<800?fr+'px':'';
+ $('wh').textContent=s?short(s):rows.length>1?`${rows.length} transiciones hacia ${short(rows[0].to)}`:`${rows[0].from?short(rows[0].from):'Cualquiera'} → ${short(rows[0].to)}`;$('wb').innerHTML=s?stateHtml(s):rows.map(rowHtml).join('');win.hidden=false;win.scrollTop=0}
+const close=()=>{show();if(from){cv.querySelector(`.n[data-s="${from}"]`)?.focus();from=null}};
+function size(){zoom=1;draw();const w=+cv.querySelector('svg').getAttribute('width');zoom=fit?Math.min(1,(cv.clientWidth-32)/w):Math.min(1,Math.max(.88,(cv.clientWidth-32)/w));draw()}
+cv.addEventListener('click',e=>{const n=e.target.closest('.n'),k=e.target.closest('[data-k]');if(n)return show(sel?.s===n.dataset.s?'':n.dataset.s);
+ if(k){const ids=(k.dataset.ks||k.dataset.k).split(' ').map(Number),r=[...new Set(ids)].map(rowBy).filter(Boolean);if(r.length)return show('',r)}show()});
+cv.addEventListener('keydown',e=>{const n=e.target.closest('.n');if(n&&(e.key==='Enter'||e.key===' ')){e.preventDefault();from=n.dataset.s;show(from);$('wx').focus()}});
+$('st').innerHTML+=S.model.states.map(s=>`<option value="${s.name}">${short(s.name)}</option>`).join('');$('st').onchange=e=>show(e.target.value);
+$('fit').onclick=()=>{fit=!fit;$('fit').setAttribute('aria-pressed',fit);$('fit').textContent=fit?'Tamaño legible':'Ver entero';size()};
+$('wx').onclick=close;$('wm').onclick=()=>setMin(!min);addEventListener('keydown',e=>{if(e.key==='Escape'&&!win.hidden)close()});
+let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(size,150)});
+$('key').innerHTML=Object.entries(LINES).map(([k,t])=>`<span class="${k}">${t}</span>`).join('');
+$('chg').innerHTML=N.changes.map(c=>`<h3 class="d">${md(c.title)} <small>${c.date}</small></h3><ul class="x">${c.items.map(x=>`<li>${md(x)}</li>`).join('')}</ul>`).join('');
+$('iss').innerHTML=N.issues.map(([a,b])=>`<li><b>${md(a)}</b> ${md(b)}</li>`).join('');
+const list=a=>a.length?a.map(name).join(', '):'Ninguno',EXTRA={iEV_LSW_START_HIT:'Switch activo 3 ciclos y motor con dirección hacia él',iEV_LSW_END_HIT:'Switch activo 3 ciclos y motor con dirección hacia él',iEV_ENCODER_STALL:'El encoder no avanza lo esperado: 25 µm al arrancar, 5 µm en marcha',iEV_TIMEOUT:'Más de 3 veces la duración nominal + 0,5 s. Frenado: 3 s. Salida del switch: 60 s'};
+$('ev').innerHTML=S.model.events.filter(e=>/^iEV/.test(e.name)).map(e=>{const gl=S.model.global.some(r=>r.event===e.name),a=[...new Set(S.model.transitions.filter(r=>r.event===e.name).map(r=>r.from))],d=dets(e.name);if(!gl&&!a.length)return'';
+ return`<tr><td>${name(e.name)}</td><td>${esc(d.length?`${cap(condText(e.name))}, ${d[0].samples===1?'una lectura':d[0].samples+' lecturas seguidas'}`:EXTRA[e.name]||e.desc)}</td><td>${gl?'Todos, salvo <code>FAULT</code>':list(a)}</td></tr>`}).join('');
+$('cm').innerHTML=D.commands.map(([c,g,t])=>{const all=c==='fsm_reset';return`<tr><td><code>${esc(c)}</code></td><td>${all?'Cualquiera':g.map(s=>t.includes(s)?name(s):`<span class="bad">${name(s)}</span>`).join(', ')}</td><td>${list(t)}</td></tr>`}).join('');
+for(const r of document.querySelectorAll('.stack tbody tr'))[...r.cells].forEach((c,i)=>c.dataset.l=r.closest('table').rows[0].cells[i].textContent);
+size();document.fonts?.ready.then(()=>{geo=null;size()});
+</script></body></html>

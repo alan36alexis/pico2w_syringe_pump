@@ -83,7 +83,8 @@ lib/
 ui/                     ← código generado por EEZ Studio
 eez/, lvgl/, freertos/  ← librerías
 ai_comm/                ← contexto, contratos, pinout y TODO (leer primero)
-tools/fsm_gen/          ← fsm.json (única fuente de estados, transiciones y detectores), su generador y el editor visual
+tools/fsm_gen/          ← fsm.json (única fuente de estados, transiciones y detectores), su generador, el editor visual y el del diagrama
+docs/fsm_core1.html     ← GENERADO: diagrama de la FSM para leer y compartir (fsm_diagram.py)
 tools/fsm_test/         ← tests de la FSM y simulación de Core 1, compilables en host (sin Pico SDK)
 tools/power_test/       ← test de la lógica de energía, compilable en host
 docker/                 ← mosquitto + Node-RED + simulador (desarrollo offline)
@@ -392,7 +393,8 @@ gcc -Wall -Wextra -DENABLE_FSM_TABLE -Istubs -I../../headers -I../../lib/tmc2209
 ```
 
 Los cinco son obligatorios tras cualquier cambio en `fsm.json`, `fsm_table.c` o `core1_main.c`, junto con
-`python3 tools/fsm_gen/fsm_gen.py --check`. Si se tocan las validaciones del generador:
+`python3 tools/fsm_gen/fsm_gen.py --check`. Si cambia la FSM, actualizar también `fsm_notes.json` y correr
+`python3 tools/fsm_gen/fsm_diagram.py`. Si se tocan las validaciones del generador:
 `python3 tools/fsm_gen/test_fsm_gen.py`; si se toca el editor, `python3 tools/fsm_gen/test_fsm_editor.py`.
 
 **Test de la lógica de energía** (`tools/power_test/`), obligatorio al tocar `power_logic.c` o sus

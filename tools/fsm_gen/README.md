@@ -51,6 +51,19 @@ TFT ni MQTT. Sirve para revisar la lógica; no valida tiempos, fuerzas ni dosis 
 
 Si después de arrancar se cambia la FSM, hay que usar **Reiniciar** para probar el cambio.
 
+## Diagrama para leer y compartir
+
+```bash
+python3 tools/fsm_gen/fsm_diagram.py
+```
+
+Escribe `docs/fsm_core1.html`: un solo archivo que se abre en cualquier navegador, sin instalar nada. Al tocar un estado
+muestra qué hacen el motor y el TMC2209, qué sensores se miran y las salidas. Estados, transiciones, umbrales y comandos
+salen de `fsm.json` y del código. Lo escrito a mano está en `fsm_notes.json`: la descripción de cada estado (`states`),
+los cambios (`changes`) y los defectos conocidos (`issues`). Si falta la nota de un estado, no genera nada.
+
+El editor no lo actualiza: hay que generarlo después de cada cambio de la FSM. `--check` falla si quedó viejo.
+
 ## Cambiar la FSM a mano
 
 1. Editar `fsm.json`. El orden de las filas es el de evaluación.
@@ -60,6 +73,7 @@ Si después de arrancar se cambia la FSM, hay que usar **Reiniciar** para probar
    el diff de `fsm_expected.txt` y actualizar `EXPECTED[]` en `test_fsm_audit.c`.
 5. Si cambian los estados, actualizar `MQTT_CONTRACT.md`, `nodered/pump_simulator.py` y el dashboard. Si
    cambia desde qué estado se acepta un comando, revisar `src/cmd_gate.c`. El generador avisa, no lo corrige.
+6. Actualizar `fsm_notes.json` (estado nuevo, cambio hecho, defecto corregido) y correr `fsm_diagram.py`.
 
 `--check` valida y falla si los headers no están al día. `--format` además reescribe `fsm.json` con un
 elemento por línea.

@@ -95,7 +95,7 @@ CLI / MQTT / HMI → cmd_dispatch_string() → cmd_gate_execute() → crosscore_
 
 ## Tests de la FSM en la PC
 
-Los estados, eventos, transiciones y detectores de sensores se definen en `tools/fsm_gen/fsm.json`; `fsm_gen.py` los valida y genera los headers del firmware. Para editarlos sobre el diagrama: `python3 tools/fsm_gen/fsm_editor.py` (ver [`tools/fsm_gen/README.md`](tools/fsm_gen/README.md)).
+Los estados, eventos, transiciones y detectores de sensores se definen en `tools/fsm_gen/fsm.json`; `fsm_gen.py` los valida y genera los headers del firmware. Para editarlos sobre el diagrama: `python3 tools/fsm_gen/fsm_editor.py` (ver [`tools/fsm_gen/README.md`](tools/fsm_gen/README.md)). El diagrama actual, para leer o compartir, es [`docs/fsm_core1.html`](docs/fsm_core1.html): se descarga y se abre en el navegador.
 
 `tools/fsm_test/` tiene cinco tests que corren sin Pico SDK ni toolchain ARM. La **auditoría** falla si cambia la cobertura de alguna combinación de estado y evento. El de **comportamiento** ejecuta las tablas reales y compara destino y órdenes al motor con `fsm_expected.txt`. El **golden** compara la tabla de referencia con una réplica del switch anterior. El de **detectores** prueba la conversión de lecturas en eventos. La **simulación** ejecuta el `core1_main()` real con motor, encoder y sensores simulados, incluidas fallas del encoder y del TMC2209; no reemplaza al ensayo en el equipo. `core1_live.c` usa el mismo modelo para la simulación interactiva del editor de la FSM.
 
