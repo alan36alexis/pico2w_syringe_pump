@@ -141,7 +141,6 @@ void core1_main(void) {
   fsm_ctx.scl = &scl;
   fsm_ctx.on_calibration_complete_fn = calibration_complete_callback;
   fsm_ctx.auto_antibolus = (ANTIBOLUS_AUTO_ENABLED_DEFAULT != 0);
-  fsm_audit_coverage();
 
   // Statics declared before the loop so their init is visually co-located
   // with other setup code (behavior is identical — static locals init once).
@@ -309,7 +308,7 @@ void core1_main(void) {
         reset_encoder_counts(pio1, sm_enc_q, sm_enc_a, sm_enc_b,
                              &last_encoder_count, &last_encoder_a,
                              &last_encoder_b, &last_speed_encoder_count, &scl);
-        LOG_DEBUG("[ENC]: reset=cmd\n");
+        LOG_DEBUG("[ENC]: enc=RESET");
         break;
 
       case CMD_SET_ADC_THRESHOLDS:
@@ -322,13 +321,13 @@ void core1_main(void) {
         if (cmd.payload.adc_thresholds.v_occ_release > 0.0f) {
           s_thresh_occ_release_v = cmd.payload.adc_thresholds.v_occ_release;
         }
-        LOG_DEBUG("[ADC]: thr cont=%.2fV occ=%.2fV rel=%.2fV\n",
+        LOG_DEBUG("[ADC]: syr=%.2f occ=%.2f rel=%.2f",
                   s_thresh_syringe_contact_v, s_thresh_occlusion_v, s_thresh_occ_release_v);
         break;
 
       case CMD_SET_ANTIBOLUS_MODE:
         fsm_ctx.auto_antibolus = cmd.payload.antibolus.auto_enabled;
-        LOG_DEBUG("[FSM]: antibolus=%s\n",
+        LOG_DEBUG("[FSM]: abol=%s",
                   fsm_ctx.auto_antibolus ? "AUTO" : "MANUAL");
         break;
 
@@ -413,7 +412,7 @@ void core1_main(void) {
     }
 
     if (counter % 50 == 0 && g_log_filter.show_adc)
-      LOG_DEBUG("[ADC]: v=%.3f raw=%u st=%d\n", voltage,
+      LOG_DEBUG("[ADC]: v=%.3f raw=%u st=%d", voltage,
                 adc_val, (int)current_state);
 
     if (current_state == ST_SEARCHING_SYRINGE ||
@@ -427,7 +426,7 @@ void core1_main(void) {
           if (++occ_detect_debounce >= DEBOUNCE_THRESHOLD) {
             active_event = iEV_OCCLUSION_DETECTED;
             occ_detect_debounce = 0;
-            LOG_DEBUG("[!ALM]: occ v=%.2f thr=%.2f\n",
+            LOG_DEBUG("[!ALM]: alm=occ v=%.2f thr=%.2f",
                       voltage, s_thresh_occlusion_v);
           }
         } else {
@@ -436,14 +435,14 @@ void core1_main(void) {
       } else if (current_state == ST_OCCLUSION_RELEASE) {
         occ_detect_debounce = 0;
         if (counter % 10 == 0) {
-          LOG_DEBUG("[ADC]: rel_prog v=%.2f tgt<%.2f\n",
+          LOG_DEBUG("[ADC]: rel=RUN v=%.2f tgt=%.2f",
                     voltage, s_thresh_occ_release_v);
         }
         if (voltage < s_thresh_occ_release_v) {
           if (++occ_release_debounce >= DEBOUNCE_THRESHOLD) {
             active_event = iEV_OCC_RELEASED;
             occ_release_debounce = 0;
-            LOG_DEBUG("[ADC]: rel_done v=%.2f\n",
+            LOG_DEBUG("[ADC]: rel=DONE v=%.2f",
                       voltage);
           }
         } else {
@@ -499,7 +498,7 @@ void core1_main(void) {
         g_sys_config.calibrated_max_encoder_count = enc;
         g_sys_config.calibration_valid = 1;
         g_calibration_dirty = true;
-        LOG_DEBUG("[CFG]: calib_done max_enc=%ld\n", (long)enc);
+        LOG_DEBUG("[CFG]: calib=DONE max=%ld", (long)enc);
       }
       if (tmc2209_is_moving(global_motor)) {
         tmc2209_abort_profile_dma(global_motor);
@@ -554,7 +553,7 @@ void core1_main(void) {
           if (stall_now - fsm_ctx.stall_window_start_ms >
                   ENCODER_STALL_WINDOW_MS &&
               active_event == EV_NONE) {
-            LOG_DEBUG("[FSM]: stall=layer2 st=%d\n", (int)current_state);
+            LOG_DEBUG("[FSM]: err=stall st=%d", (int)current_state);
             active_event = iEV_ENCODER_STALL;
             fsm_ctx.stall_window_active = false;
           }
@@ -569,7 +568,7 @@ void core1_main(void) {
       if (fsm_ctx.deadline_active && active_event == EV_NONE) {
         uint32_t dl_now = to_ms_since_boot(get_absolute_time());
         if (dl_now > fsm_ctx.deadline_ms) {
-          LOG_DEBUG("[FSM]: timeout=layer3 st=%d\n",
+          LOG_DEBUG("[FSM]: err=timeout st=%d",
                     (int)current_state);
           active_event = iEV_TIMEOUT;
         }
@@ -582,7 +581,7 @@ void core1_main(void) {
         float missing_um = 0.0f;
         if (closed_loop_calculate_correction(
                 &scl, enc_now, USE_QUADRATURE_ENCODER, &missing_um)) {
-          LOG_DEBUG("[FSM]: cl_corr=%.1f\n", missing_um);
+          LOG_DEBUG("[FSM]: corr=%.1f", missing_um);
           tmc2209_move_linear_um_dma(global_motor, missing_um,
                                      scl.expected_target_velocity_ums);
           active_event = EV_NONE;
@@ -763,7 +762,7 @@ static void motor_driver_init(TMC2209_t *motor) {
 
   if (USE_UART_MODE) {
     tmc2209_set_uart_address_pins(motor, 0);
-    LOG_DEBUG("[MTR]: uart_mode addr=%d\n", motor->addr);
+    LOG_DEBUG("[MTR]: uart=1 addr=%d", motor->addr);
     tmc2209_setup_uart(motor, uart1, TMC2209_UART_BAUD, 0, UART_TX_PIN,
                        UART_RX_PIN);
 
@@ -854,7 +853,7 @@ static void calibration_complete_callback(int32_t max_encoder_count) {
       .trigger = 0,
       .success = 1};
   CORE1_EMIT(EV_APP_CALIBRATION, calibration, dto);
-  LOG_DEBUG("[CFG]: calib_done max_enc=%ld\n", (long)max_encoder_count);
+  LOG_DEBUG("[CFG]: calib=DONE max=%ld", (long)max_encoder_count);
 }
 
 // ---------------------------------------------------------------------------
@@ -864,10 +863,10 @@ static void calibration_complete_callback(int32_t max_encoder_count) {
 static void tmc2209_move_linear_um_dma(TMC2209_t *motor, float target_um,
                                        float target_velocity_ums) {
   if (g_log_filter.show_tgt)
-    LOG_DEBUG("[TGT]: tgt=%.1f vel=%.1f\n", target_um, target_velocity_ums);
+    LOG_DEBUG("[TGT]: tgt=%.1f v=%.1f", target_um, target_velocity_ums);
 
   if (target_velocity_ums <= 0.0f || fabsf(target_um) < 1.0f) {
-    LOG_DEBUG("[!MTR]: err=zero_speed_or_dist\n");
+    LOG_DEBUG("[!MTR]: err=zero_move");
     return;
   }
 
@@ -906,7 +905,7 @@ static void tmc2209_move_linear_um_dma(TMC2209_t *motor, float target_um,
 
   uint16_t current_msteps_val = tmc2209_get_microsteps(motor);
   if (g_log_filter.show_cfg) {
-    LOG_DEBUG("[CFG]: msteps=1/%d chop=%s irun=%.1fA\n",
+    LOG_DEBUG("[CFG]: ms=%d chop=%s irun=%.1f",
               current_msteps_val,
               (chop_mode == TMC2209_CHOPPER_STEALTHCHOP) ? "stealth" : "spread",
               run_amps);
@@ -919,7 +918,7 @@ static void tmc2209_move_linear_um_dma(TMC2209_t *motor, float target_um,
   uint32_t total_microsteps = (uint32_t)(target_um / um_per_microstep);
 
   if (total_microsteps < 100) {
-    LOG_DEBUG("[!MTR]: warn=short_move steps=%u\n", total_microsteps);
+    LOG_DEBUG("[!MTR]: warn=short_move n=%u", total_microsteps);
     tmc2209_send_nsteps_at_freq(motor, total_microsteps,
                                 target_velocity_ums / um_per_microstep);
     return;
@@ -957,11 +956,10 @@ static void tmc2209_move_linear_um_dma(TMC2209_t *motor, float target_um,
   uint32_t d_p1 = pasos_frenado / 2, d_p2 = pasos_frenado - d_p1;
 
   if (g_log_filter.show_kin)
-    LOG_DEBUG("[KIN]: steps=%u freq=%.1f\n", total_microsteps, target_freq_hz);
+    LOG_DEBUG("[KIN]: n=%u f=%.1f", total_microsteps, target_freq_hz);
   if (g_log_filter.show_prf)
-    LOG_DEBUG("[PRF]: acc=%u (p1=%u p2=%u) cru=%u dec=%u (p1=%u p2=%u)\n",
-              pasos_aceleracion, a_p1, a_p2, pasos_constantes, pasos_frenado,
-              d_p1, d_p2);
+    LOG_DEBUG("[PRF]: acc=%u+%u cru=%u dec=%u+%u",
+              a_p1, a_p2, pasos_constantes, d_p1, d_p2);
 
   tmc2209_move_2part_profile_dma(motor, f_start, a_p1, f_mid_accel, a_p2,
                                  target_freq_hz, pasos_constantes, d_p1,

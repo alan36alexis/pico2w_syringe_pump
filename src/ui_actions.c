@@ -96,7 +96,7 @@ static const SyringeUiProfile_t syringe_ui_profiles[] = {
 
 static void ui_report_dispatch_debug(const char *message) {
     DtoDebugStr_t dto = {0};
-    snprintf(dto.buf, sizeof(dto.buf), "[UI] %s", message);
+    snprintf(dto.buf, sizeof(dto.buf), "[UI]: %s", message);
     CORE0_EMIT(EV_DBG_STRING, dbg_str, dto);
 }
 
@@ -682,9 +682,9 @@ void action_reanudar_infusion(lv_event_t *e) {
     if (state == ST_DISPENSING) {
         CmdDispatchResult_t res = cmd_dispatch_string("pause", CMD_SRC_HMI, -1);
         if (res.accepted) {
-            ui_report_dispatch_debug("infusion pausada (pause comand sent)");
+            ui_report_dispatch_debug("pause=OK");
         } else {
-            ui_report_dispatch_debug("fallo al pausar infusion");
+            ui_report_dispatch_debug("pause=FAIL");
         }
         return;
     }
@@ -698,7 +698,7 @@ void action_reanudar_infusion(lv_event_t *e) {
             ? set_volumen * 3600.0f / set_tiempo
             : 0.0f;
         snprintf(diagnostic, sizeof(diagnostic),
-                 "bad config mode=%ld method=%ld syringe=%ld V=%.1f t=%.1f q=%.0f",
+                 "err=cfg m=%ld k=%ld s=%ld v=%.1f t=%.1f q=%.0f",
                  (long)modo_seleccionado, (long)metodo_seleccionado,
                  (long)tipo_jeringa, set_volumen, set_tiempo,
                  requested_rate_ml_h);
@@ -712,10 +712,10 @@ void action_reanudar_infusion(lv_event_t *e) {
 
     CmdDispatchResult_t result = cmd_dispatch_string(command, CMD_SRC_HMI, -1);
     if (result.accepted) {
-        ui_report_dispatch_debug("dispense command accepted");
+        ui_report_dispatch_debug("disp=OK");
     } else {
         char diagnostic[56];
-        snprintf(diagnostic, sizeof(diagnostic), "dispense rejected: %.40s",
+        snprintf(diagnostic, sizeof(diagnostic), "disp=REJECTED why=%.30s",
                  result.reason ? result.reason : "unknown");
         ui_report_dispatch_debug(diagnostic);
     }

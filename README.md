@@ -11,7 +11,7 @@ Para garantizar estabilidad, respuesta en tiempo real (hard real-time) y funcion
 ### **Core 1: Baremetal (Tiempo Real)**
 El núcleo 1 se ejecuta **sin sistema operativo (Baremetal)** impulsado completamente por interrupciones de hardware, temporizadores dedicados, DMA (Direct Memory Access) y algoritmos bloqueantes controlados.
 - **Responsabilidades:**
-  - **Máquina de estados de movimiento table-driven** (`src/fsm_table.c`): dos tablas de transiciones (`GLOBAL[]` de alta prioridad + `TRANSITIONS[]` por estado) con guards, actions y una política por defecto sin `default: break` silencioso. Incluye auditoría de cobertura de la matriz completa estado × evento (trazabilidad IEC 62304).
+  - **Máquina de estados de movimiento table-driven** (`src/fsm_table.c`): dos tablas de transiciones (`GLOBAL[]` de alta prioridad + `TRANSITIONS[]` por estado) con guards, actions y una política por defecto sin `default: break` silencioso. La cobertura de la matriz completa estado × evento se audita en la PC (trazabilidad IEC 62304).
   - **Tres capas de detección de falla**: finales de carrera físicos (Layer 1), stall por encoder — cuenta sin cambio con DMA activo (Layer 2), y deadline derivado de distancia/velocidad (Layer 3). *StallGuard del TMC2209 no se usa como mecanismo de seguridad* (poco confiable a baja velocidad); queda como telemetría diagnóstica opcional.
   - Muestreo por ADC del sensor de fuerza (GP26, detección de contacto y oclusión) y del sensor óptico de burbuja (GP27). La burbuja hoy solo genera alarma: **no detiene el motor**.
   - Generación de pulsos para el motor usando la abstracción en C hacia el componente PIO y perfiles trapezoidales de 2 segmentos en DMA para aceleración/desaceleración suave del TMC2209.
@@ -93,16 +93,17 @@ CLI / MQTT / HMI → cmd_dispatch_string() → cmd_gate_execute() → crosscore_
 
 ---
 
-## Test de la FSM en Host (Golden Table)
+## Tests de la FSM en la PC
 
-`tools/fsm_test/` compila la tabla FSM real en una PC (sin Pico SDK ni toolchain ARM) y verifica cada transición contra una tabla de referencia dorada:
+`tools/fsm_test/` tiene dos tests que corren sin Pico SDK ni toolchain ARM. La **auditoría** compila las tablas reales de `fsm_table.c` y falla si cambia la cobertura de alguna combinación de estado y evento. El **golden** compara la tabla de referencia con una réplica del switch anterior; todavía no prueba `fsm_table.c`.
 
 ```bash
 cd tools/fsm_test
+gcc -Wall -Wextra -Istubs -I../../headers -I../../lib/tmc2209 -o test_audit test_fsm_audit.c -lm && ./test_audit
 gcc -Wall -Wextra -o test_golden test_fsm_golden.c && ./test_golden
 ```
 
-Correrlo es obligatorio tras cualquier cambio en `fsm_table.c` o en los estados/eventos de `core1_main.h`.
+Correrlos es obligatorio tras cualquier cambio en `fsm_table.c` o en los estados/eventos de `core1_main.h`.
 
 ---
 
@@ -176,6 +177,9 @@ Se usan normalmente por la consola serial (el parser es común, así que MQTT ta
 | `SYS` | Salud del sistema (heap, temperatura, alimentación/batería, heartbeat). |
 | `CMD` | Respuestas de comandos serie y MQTT. |
 | `DBG` | Diagnóstico general y mensajes internos de Core 1. |
+| `APP` | Sesión clínica (inicio, avance y fin). |
+| `UI` | Acciones de la pantalla TFT. |
+| `TST` | Modos de prueba de banco. |
 | `TGT` | Target de movimiento (distancia y velocidad solicitados). |
 | `CFG` | Configuración del driver aplicada (microsteps, corriente, chopper). |
 | `KIN` | Cinemática calculada (um/paso, total de micropasos). |
@@ -184,11 +188,13 @@ Se usan normalmente por la consola serial (el parser es común, así que MQTT ta
 | `ADC` | Lecturas y umbrales del ADC (fuerza, oclusión). |
 | `PRG` | Progreso del movimiento en curso (porcentaje y posición mm). |
 | `ENC` | Lecturas del encoder (cuentas, posición y velocidad). |
-| `MTR` / `MOT` | Eventos y parámetros de movimiento del motor (incluye TMC). |
+| `MTR` / `MOT` / `TMC` | Eventos y parámetros de movimiento del motor y estado del TMC2209 (un solo filtro). |
 | `HWS` | Telemetría de hardware en tiempo real (ADC fuerza, burbuja, switches, motor). |
 
 > [!NOTE]
-> Todos los mensajes de log serie siguen el formato unificado `@ <sec>.<dec> <TAG> : <key>=<val>`. Las alarmas críticas y de seguridad (prefijadas con `!`, ej. `!ALM`, `!OCC`, `!NET`) se imprimen siempre y no pueden silenciarse por diseño (IEC 60601-1-8 / IEC 62304).
+> Los mensajes de log serie siguen el formato `@<seg>.<dec> <TAG>: <clave>=<valor> ...`, por ejemplo `@  12.3 NET : wifi=CONN rssi=-52 ch=0`. Solo pares `clave=valor`, con claves cortas y sin unidades: tensión en V, posición en mm, distancia en µm, velocidad en µm/s, avance en %. `st` es el estado de la FSM (número o nombre); `why`, el motivo. Un comando mal escrito responde `err=format cmd=<comando>`: la sintaxis está en las tablas de arriba.
+>
+> Las alarmas críticas y de seguridad (prefijadas con `!`, ej. `!ALM`, `!OCC`, `!NET`) se imprimen siempre y no pueden silenciarse por diseño (IEC 60601-1-8 / IEC 62304).
 
 ### Tópicos MQTT
 
@@ -248,7 +254,7 @@ Los strings de comando son los mismos que los de la CLI (ver tabla de comandos m
 #### Firmware
 - [x] Implementar CLI para control del sistema.
 - [x] Arquitectura de eventos pub-sub (broker + consumers serial/MQTT/HMI).
-- [x] FSM table-driven con auditoría de cobertura + test golden en host (`tools/fsm_test`).
+- [x] FSM table-driven con auditoría de cobertura y test golden en la PC (`tools/fsm_test`).
 - [x] Pipeline unificado de comandos con validación de estado FSM (`cmd_dispatcher` + `cmd_gate`).
 - [x] Calibración punta a punta con persistencia en Flash y recarga al boot.
 - [x] Detección de fallas por capas: stall de encoder, deadline de movimiento, timeouts de release de LSW.

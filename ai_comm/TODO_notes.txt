@@ -1,5 +1,5 @@
 ================================================================
-TODO - pico2w_syringe_pump          (actualizado 2026-12-23)
+TODO - pico2w_syringe_pump          (actualizado 2026-12-25)
 ================================================================
 
 ---------------------------------------------------------------
@@ -14,6 +14,24 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-23)
 [ ] 'EV_ACT_SYRINGE_DET' no tiene emisor: no hay detección de jeringa.
 [ ] Credenciales Wi-Fi de fábrica versionadas en 'headers/mqtt_client.h'.
 [ ] El checksum de 'SystemConfig_t' es una suma de bytes, no CRC32.
+[ ] Log serie: impresiones fuera del formato '@s.d TAG : k=v' (visto el 2026-12-25):
+    - 'tmc2209.c' tiene 'printf' propios; se ejecutarían en Core 1 con USE_UART_MODE false.
+    - 'EV_ACT_LSW_END' no tiene emisor (nadie llama a 'logger_send_motor_*_hit()').
+    - Un mensaje de log puede cortar la línea que se está tecleando en la CLI.
+[ ] 'log_en' / 'log_dis' no se guardan (visto el 2026-12-25): 'g_log_filter' vive solo en
+    RAM y no está en 'SystemConfig_t', así que ni 'config_save' lo conserva.
+    Propuesta, postergada por decisión del usuario:
+    - Guardarlos en '_reserved[2]' de 'SystemConfig_t' como diferencia contra los valores por
+      defecto. El tamaño y el magic no cambian: se conservan redes y calibración, y los
+      equipos ya programados (bytes en 0) arrancan con los valores por defecto.
+    - Escribir solo con 'config_save', no en cada 'log_en': cuida la flash y evita el
+      rechazo por motor en marcha.
+    - Son 17 filtros para 16 bits: 'TST' compartiría el de 'DBG'.
+    - Actualizar 'MEMORY_CONTRACT.md' en el mismo cambio.
+[ ] El test golden no prueba 'fsm_table.c' (visto el 2026-12-25): compara la tabla de
+    referencia contra 'simulate_switch()', una copia del switch viejo. Un error en las
+    tablas reales no lo hace fallar. Falta el modo '--new' con 'fsm_dispatch()'; los
+    'stubs/' de la auditoría ya permiten compilarlo en la PC.
 
 ---------------------------------------------------------------
 1. PENDIENTE - Funcionalidad de Bomba y Control Clínico
@@ -342,8 +360,9 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-23)
       con tarea de emulación en tiempo real (*Mock PCAL9555*) para operación
       sin periféricos físicos en placa Pico 2 W de desarrollo.
 [x] Filtrado Dinámico de Mensajes Serie por Consola ('log_en' / 'log_dis'):
-    - Filtros por categoría: HWS (Hardware Status de Core 1), ADC, TMC,
-      MOT, ACT, FSM, NET y ALM.
+    - Categorías disponibles: tabla del README. Las alarmas ('!') no se filtran.
+    - Formato y filtro en una sola función ('log_vline()', 'serial_consumer.c'), sin
+      colores ni barra de progreso. Falta probarlo en el equipo.
 [x] Calibración de Carrera Punta a Punta con Encoder:
     - Detección precisa de longitud total de jeringa ('fsm_calibrate'),
       almacenamiento del conteo máximo en Flash y recarga al inicio.

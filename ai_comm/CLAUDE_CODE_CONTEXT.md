@@ -80,7 +80,7 @@ lib/
 ui/                     ← código generado por EEZ Studio
 eez/, lvgl/, freertos/  ← librerías
 ai_comm/                ← contexto, contratos, pinout y TODO (leer primero)
-tools/fsm_test/         ← test golden de la FSM, compilable en host (sin Pico SDK)
+tools/fsm_test/         ← auditoría y test golden de la FSM, compilables en host (sin Pico SDK)
 tools/power_test/       ← test de la lógica de energía, compilable en host
 docker/                 ← mosquitto + Node-RED + simulador (desarrollo offline)
 nodered/                ← pump_simulator.py (los flows están en docker/)
@@ -148,9 +148,9 @@ fsm_dispatch(ctx, state, event):
 - **Dead-time de reversa en LSW:** tras frenar contra un final de carrera, el release
   en dirección opuesta se difiere `LSW_REVERSAL_DEAD_TIME_MS` (200 ms) vía
   `fsm_service_release_deadtime()`; se auto-cancela si la FSM sale del estado RELEASING.
-- **Auditoría de cobertura (trazabilidad IEC 62304):** `fsm_audit_coverage()` recorre la
-  matriz completa ST_COUNT × EV_COUNT. Toda celda debe quedar clasificada
-  (VALID/IGNORE/ILLEGAL). **`SIN_CLASIFICAR == 0` es criterio de build** para cualquier
+- **Auditoría de cobertura (trazabilidad IEC 62304):** `tools/fsm_test/test_fsm_audit.c` recorre
+  en la PC la matriz completa ST_COUNT × EV_COUNT de las tablas reales y la compara con
+  `EXPECTED[]`. No corre en el firmware. **Que pase es criterio de build** para cualquier
   commit que toque la tabla.
 - **Referencia de posición:** el encoder se resetea SOLO en boot, `CMD_ENC_RESET` y hit
   de LSW_START. STOP no resetea el encoder. La calibración punta-a-punta persiste
@@ -206,6 +206,9 @@ Core 0 ── CORE0_EMIT ──► g_core0_event_q (FreeRTOS, cap. 24) ───
   consumers filtran/priorizan por su cuenta (`EV_IS_ALARM(id)`).
 - **Los eventos de alarma son notificaciones, NO señales de control.** La acción de
   seguridad (frenar motor, cambiar estado) ya ocurrió en Core 1 / FSM antes de emitir.
+- **Log serie:** toda línea sale por `log_vline()` (`serial_consumer.c`), que aplica el filtro. Se llega
+  por evento, por `serial_log()` (Core 0) o por `LOG_DEBUG("[TAG]: ...")` (Core 1, máx. 55 caracteres).
+  Solo pares `clave=valor`, claves cortas, sin unidades ni `\n`. No usar `printf()` para log.
 - **Emisión no-bloqueante siempre:** si la cola está llena, el evento se descarta en
   silencio (aceptable para logging; jamás bloquear al emisor).
 - `broker_side_effects()` en `event_broker.c` es el único lugar para efectos colaterales
@@ -290,8 +293,7 @@ Payloads de comandos = los mismos strings de la CLI (ver tabla del README).
 5. **STOP siempre se acepta**: ningún cambio puede condicionar STOP/STOP_IMM al estado FSM.
 6. **La FSM se modifica solo por tablas** (`GLOBAL[]`, `TRANSITIONS[]`,
    `fsm_default_policy()`), nunca reintroduciendo switches. Tras cualquier cambio:
-   `fsm_audit_coverage()` debe dar `SIN_CLASIFICAR == 0` y el golden test
-   (`tools/fsm_test`) debe actualizarse y pasar.
+   la auditoría y el golden test (`tools/fsm_test`) deben actualizarse y pasar.
 7. **Las actions/guards de la FSM no tocan hardware directamente**: leen/escriben
    `FsmCtx_t`; `core1_main.c` es quien puebla el ctx y toca PIO/DMA.
 8. **`sizeof(SystemEvent_t) ≤ 64`** — al agregar un DTO, respetar el `_Static_assert`.
@@ -322,16 +324,27 @@ Payloads de comandos = los mismos strings de la CLI (ver tabla del README).
 
 ## 10. Testing
 
-**Golden test de la FSM** (`tools/fsm_test/`): compila `fsm_table.c` en host (sin Pico
-SDK, hardware mockeado) y verifica cada transición contra la tabla de referencia
-`fsm_golden.h`. Corre en Windows/Linux/Mac:
+**Auditoría de la FSM** (`tools/fsm_test/test_fsm_audit.c`): compila el `fsm_table.c` real con los
+headers mínimos de `stubs/`. Falla si cambia la cobertura de una celda (estado, evento), si queda una
+sin clasificar o si un estado de espera pierde su salida a `ST_FAULT`. Si el cambio es intencional,
+actualizar `EXPECTED[]` en el mismo commit.
+
+```bash
+cd tools/fsm_test
+gcc -Wall -Wextra -Istubs -I../../headers -I../../lib/tmc2209 -o test_audit test_fsm_audit.c -lm && ./test_audit
+```
+
+**Golden test de la FSM** (`tools/fsm_test/`): verifica en host cada transición de la tabla de
+referencia `fsm_golden.h` contra una réplica del switch anterior. **Todavía no compila
+`fsm_table.c`**, así que no detecta errores en las tablas reales (ver `TODO_notes.txt`, sección 0).
+Corre en Windows/Linux/Mac:
 
 ```bash
 cd tools/fsm_test
 gcc -Wall -Wextra -o test_golden test_fsm_golden.c && ./test_golden
 ```
 
-Obligatorio tras cualquier cambio en `fsm_table.c`, `core1_main.h` (estados/eventos) o
+Ambos son obligatorios tras cualquier cambio en `fsm_table.c`, `core1_main.h` (estados/eventos) o
 la lógica de guards. Al agregar estados/eventos: extender `fsm_golden.h` y la
 clasificación de `fsm_default_policy()` en el mismo commit.
 
@@ -350,7 +363,7 @@ Mosquitto + Node-RED + simulador Python (`bj-deadbeef`). Ver sección Docker del
 `MQTT_CONTRACT.md` y `docker/flows_bomba.json`.
 
 No hay CI configurado: el criterio de "verde" es build limpio del firmware + golden test
-pasando + auditoría de cobertura sin celdas sin clasificar.
+y auditoría de la FSM pasando.
 
 ---
 

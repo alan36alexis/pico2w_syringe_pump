@@ -37,7 +37,7 @@
 
 void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName) {
   (void)xTask;
-  serial_log("!ALM", "STACK_OVERFLOW task=%s", pcTaskName);
+  serial_log("!ALM", "err=stack task=%s", pcTaskName);
   __breakpoint(); // Detiene el debugger en este punto
   for (;;)
     ;
@@ -115,7 +115,7 @@ static int wifi_scan_perform(uint32_t timeout_ms) {
     s_scan_mutex = xSemaphoreCreateMutex();
   }
   if (xSemaphoreTake(s_scan_mutex, pdMS_TO_TICKS(1000)) != pdTRUE) {
-    serial_log("!NET", "wifi_scan=BUSY");
+    serial_log("!NET", "scan=BUSY");
     return -1;
   }
 
@@ -136,7 +136,7 @@ static int wifi_scan_perform(uint32_t timeout_ms) {
   cyw43_arch_lwip_end();
 
   if (err != 0) {
-    serial_log("!NET", "wifi_scan=FAIL err=%d", err);
+    serial_log("!NET", "scan=FAIL err=%d", err);
     xSemaphoreGive(s_scan_mutex);
     return err;
   }
@@ -174,7 +174,7 @@ void wifi_manager_force_connect(const char *ssid) {
   if (!ssid || ssid[0] == '\0') return;
   strncpy(s_forced_ssid, ssid, MAX_SSID_LEN - 1);
   s_forced_ssid[MAX_SSID_LEN - 1] = '\0';
-  serial_log("NET", "wifi=FORCE_REQ ssid='%s'", s_forced_ssid);
+  serial_log("NET", "wifi=FORCE ssid='%s'", s_forced_ssid);
   cyw43_arch_lwip_begin();
   cyw43_wifi_leave(&cyw43_state, CYW43_ITF_STA);
   cyw43_arch_lwip_end();
@@ -185,10 +185,9 @@ void wifi_manager_scan_and_print(void) {
   serial_log("NET", "scan=START");
   int err = wifi_scan_perform(WIFI_SCAN_TIMEOUT_MS);
   if (err != 0) {
-    serial_log("!NET", "scan=FAIL err=%d", err);
-    return;
+    return; // wifi_scan_perform() ya informó la causa
   }
-  serial_log("NET", "scan count=%d", s_scan_ctx.count);
+  serial_log("NET", "scan=OK n=%d", s_scan_ctx.count);
   for (int i = 0; i < s_scan_ctx.count; i++) {
     const char *sec = "OPEN";
     if (s_scan_ctx.aps[i].auth_mode == CYW43_AUTH_WPA2_AES_PSK ||
@@ -198,7 +197,7 @@ void wifi_manager_scan_and_print(void) {
       sec = "WPA";
     }
     bool saved = (config_wifi_profile_find(s_scan_ctx.aps[i].ssid) != NULL);
-    serial_log("NET", "scan ssid='%-20s' rssi=%d ch=%d sec=%s saved=%d",
+    serial_log("NET", "ssid='%s' rssi=%d ch=%d sec=%s saved=%d",
                s_scan_ctx.aps[i].ssid,
                s_scan_ctx.aps[i].rssi,
                s_scan_ctx.aps[i].channel,
@@ -233,7 +232,7 @@ static int wifi_connect_smart(void) {
     }
 
     uint32_t auth = (pw != NULL) ? CYW43_AUTH_WPA2_MIXED_PSK : CYW43_AUTH_OPEN;
-    serial_log("NET", "wifi=TRY_FORCE ssid='%s'", target);
+    serial_log("NET", "wifi=TRY ssid='%s'", target);
 
     cyw43_arch_lwip_begin();
     cyw43_wifi_leave(&cyw43_state, CYW43_ITF_STA);
@@ -247,7 +246,7 @@ static int wifi_connect_smart(void) {
       mqtt_client_force_reconnect();
       return 0;
     }
-    serial_log("!NET", "wifi=FAIL_FORCE ssid='%s' err=%d", target, err);
+    serial_log("!NET", "wifi=FAIL ssid='%s' err=%d", target, err);
     return -1;
   }
 
@@ -307,16 +306,13 @@ static int wifi_connect_smart(void) {
     }
   }
 
-  serial_log("NET", "cand count=%d", cand_count);
   for (int i = 0; i < cand_count; i++) {
     int p_idx = candidates[i].profile_idx;
-    serial_log("NET", "cand [%d/%d] ssid='%s' rssi=%d det=%d broker=%s:%d",
+    serial_log("NET", "cand=%d/%d ssid='%s' rssi=%d det=%d",
            i + 1, cand_count,
            g_sys_config.wifi_profiles[p_idx].ssid,
            candidates[i].rssi,
-           candidates[i].visible_in_scan ? 1 : 0,
-           g_sys_config.wifi_profiles[p_idx].mqtt_ip,
-           g_sys_config.wifi_profiles[p_idx].mqtt_port);
+           candidates[i].visible_in_scan ? 1 : 0);
   }
 
   // Intentar conectar en orden de potencia
@@ -326,7 +322,7 @@ static int wifi_connect_smart(void) {
     const char *pw = (prof->pass[0] != '\0') ? prof->pass : NULL;
     uint32_t auth = (pw != NULL) ? CYW43_AUTH_WPA2_MIXED_PSK : CYW43_AUTH_OPEN;
 
-    serial_log("NET", "wifi=TRY [%d/%d] ssid='%s'", i + 1, cand_count, prof->ssid);
+    serial_log("NET", "wifi=TRY n=%d/%d ssid='%s'", i + 1, cand_count, prof->ssid);
 
     cyw43_arch_lwip_begin();
     cyw43_wifi_leave(&cyw43_state, CYW43_ITF_STA);
@@ -383,7 +379,7 @@ static void wifi_keepalive_task(void *params) {
       cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, 1);
     } else {
       CORE0_EMIT(EV_NET_WIFI_DISC, param, (uint32_t)err);
-      serial_log("!NET", "wifi=NONE retry_in=60s");
+      serial_log("!NET", "wifi=NONE retry=60");
       // Backoff de 60 segundos, interrumpible inmediatamente si el usuario añade red o reconecta
       ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(60000));
     }
@@ -443,7 +439,7 @@ static void task_init(void *params) {
     }
   } else {
     cyw43_arch_disable_sta_mode();
-    serial_log("NET", "wifi=DISABLED");
+    serial_log("NET", "wifi=OFF");
   }
 
   // Iniciar la tarea cliente MQTT
@@ -559,8 +555,7 @@ static void task_system_monitor(void *params) {
     float temp_c = 27.0f - (voltage - 0.706f) / 0.001721f;
 
     // 2. Imprimir marcas de agua del stack por tarea en UART
-    printf("\n--- System Health ---\n");
-    printf("CPU Temp : %.2f C\n", temp_c);
+    serial_log("SYS", "temp=%.1f", temp_c);
 
     // Obtener y mostrar el High Water Mark de cada tarea (stack restante minimo
     // historico en words)
@@ -573,16 +568,14 @@ static void task_system_monitor(void *params) {
       // es 0, el run time puede ser omitido.
       num_tasks =
           uxTaskGetSystemState(pxTaskStatusArray, num_tasks, &total_run_time);
-      printf("\n[Task Name]      [Least Free Stack] (Words)\n");
       for (UBaseType_t i = 0; i < num_tasks; i++) {
-        printf("%-16s %u\n", pxTaskStatusArray[i].pcTaskName,
-               pxTaskStatusArray[i].usStackHighWaterMark);
+        serial_log("SYS", "task=%s stack=%u", pxTaskStatusArray[i].pcTaskName,
+                   (unsigned)pxTaskStatusArray[i].usStackHighWaterMark);
       }
       vPortFree(pxTaskStatusArray);
     } else {
-      printf("Could not allocate memory for task status.\n");
+      serial_log("!SYS", "err=no_mem");
     }
-    printf("---------------------\n\n");
 
     vTaskDelay(pdMS_TO_TICKS(10000)); // Repetir cada 10 segundos
   }

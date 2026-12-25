@@ -84,7 +84,7 @@ void config_manager_init(void) {
     if (flash_rec->magic == SHUTDOWN_REC_MAGIC &&
         shutdown_checksum(flash_rec) == flash_rec->checksum) {
         s_shutdown_rec = *flash_rec;
-        serial_log("SYS", "last_off reason=%s st=%u vbus=%.2fV enc=%ld prg=%.1f%%",
+        serial_log("SYS", "last_off=%s st=%u vbus=%.2f enc=%ld p=%.1f",
                    s_shutdown_rec.reason == POWER_OFF_BATTERY ? "battery" : "user",
                    s_shutdown_rec.fsm_state, s_shutdown_rec.vbus_v,
                    (long)s_shutdown_rec.encoder_count, s_shutdown_rec.progress_pct);
@@ -152,9 +152,7 @@ void config_manager_init(void) {
             g_sys_config.wifi_profile_count = valid_profiles;
         }
 
-        serial_log("CFG", "flash=LOADED ssid='%s' broker=%s:%d antibolus=%s prof=%d/%d",
-                   g_sys_config.wifi_ssid, g_sys_config.mqtt_ip, g_sys_config.mqtt_port,
-                   g_sys_config.auto_antibolus_enabled ? "AUTO" : "MANUAL",
+        serial_log("CFG", "flash=LOADED prof=%d/%d",
                    g_sys_config.wifi_profile_count, MAX_WIFI_PROFILES);
     } else {
         serial_log("CFG", "flash=DEFAULTS");
@@ -205,14 +203,14 @@ void config_manager_init(void) {
 
 static bool save_locked(bool override_motor_check) {
     if (!s_config_loaded) {
-        serial_log("!CFG", "ERR=save_aborted reason=not_loaded");
+        serial_log("!CFG", "err=save why=not_loaded");
         return false;
     }
 
     // Check motor status first
     if (!override_motor_check && global_motor != NULL) {
         if (tmc2209_is_moving(global_motor)) {
-            serial_log("!CFG", "ERR=save_aborted reason=motor_moving");
+            serial_log("!CFG", "err=save why=motor_moving");
             return false;
         }
     }
@@ -231,7 +229,7 @@ static bool save_locked(bool override_motor_check) {
     // El borrado afecta a todo el sector: reescribir también el registro de apagado
     memcpy(flash_buffer + SHUTDOWN_REC_OFFSET, &s_shutdown_rec, sizeof(s_shutdown_rec));
 
-    serial_log("CFG", "flash_write start bytes=%u", (unsigned)SECTOR_WRITE_SIZE);
+    serial_log("CFG", "flash=WRITE n=%u", (unsigned)SECTOR_WRITE_SIZE);
     
     // Pause execution of the other core
     multicore_lockout_start_blocking();
@@ -249,7 +247,7 @@ static bool save_locked(bool override_motor_check) {
     // Resume Core 1
     multicore_lockout_end_blocking();
 
-    serial_log("CFG", "flash_write done");
+    serial_log("CFG", "flash=SAVED");
     return true;
 }
 
@@ -272,7 +270,7 @@ bool config_manager_save_shutdown(const ShutdownRecord_t *rec) {
 
 bool config_wifi_profile_add(const char *ssid, const char *pass, const char *mqtt_ip, uint16_t mqtt_port) {
     if (!ssid || ssid[0] == '\0') {
-        serial_log("!CFG", "ERR=empty_ssid");
+        serial_log("!CFG", "err=ssid_empty");
         return false;
     }
 
@@ -300,7 +298,7 @@ bool config_wifi_profile_add(const char *ssid, const char *pass, const char *mqt
 
     if (idx < 0) {
         config_unlock();
-        serial_log("!CFG", "ERR=profile_list_full max=%d", MAX_WIFI_PROFILES);
+        serial_log("!CFG", "err=prof_full max=%d", MAX_WIFI_PROFILES);
         return false;
     }
 
@@ -340,7 +338,7 @@ bool config_wifi_profile_add(const char *ssid, const char *pass, const char *mqt
 
     config_unlock();
 
-    serial_log("CFG", "prof_saved [%d/%d] ssid='%s' broker=%s:%d",
+    serial_log("CFG", "prof=SAVED n=%d/%d ssid='%s' ip=%s:%d",
            idx + 1, g_sys_config.wifi_profile_count, p->ssid, p->mqtt_ip, p->mqtt_port);
 
     config_manager_save(false);
@@ -362,7 +360,7 @@ bool config_wifi_profile_del(const char *ssid) {
 
     if (idx < 0) {
         config_unlock();
-        serial_log("!CFG", "ERR=profile_not_found ssid='%s'", ssid);
+        serial_log("!CFG", "err=prof_missing ssid='%s'", ssid);
         return false;
     }
 
@@ -376,7 +374,7 @@ bool config_wifi_profile_del(const char *ssid) {
     }
 
     config_unlock();
-    serial_log("CFG", "prof_deleted ssid='%s' rem=%d", ssid, g_sys_config.wifi_profile_count);
+    serial_log("CFG", "prof=DELETED ssid='%s' n=%d", ssid, g_sys_config.wifi_profile_count);
     config_manager_save(false);
     return true;
 }
@@ -436,7 +434,7 @@ void config_set_wifi(const char* ssid, const char* pass) {
     g_sys_config.wifi_pass[MAX_PASS_LEN - 1] = '\0';
     config_unlock();
 
-    serial_log("CFG", "wifi_ram_upd");
+    serial_log("CFG", "ssid='%s' pass=SET", ssid);
 }
 
 void config_set_wifi_ssid(const char* ssid) {
@@ -444,7 +442,7 @@ void config_set_wifi_ssid(const char* ssid) {
     strncpy(g_sys_config.wifi_ssid, ssid, MAX_SSID_LEN);
     g_sys_config.wifi_ssid[MAX_SSID_LEN - 1] = '\0';
     config_unlock();
-    serial_log("CFG", "wifi_ssid='%s'", ssid);
+    serial_log("CFG", "ssid='%s'", ssid);
 }
 
 void config_set_wifi_pass(const char* pass) {
@@ -452,7 +450,7 @@ void config_set_wifi_pass(const char* pass) {
     strncpy(g_sys_config.wifi_pass, pass, MAX_PASS_LEN);
     g_sys_config.wifi_pass[MAX_PASS_LEN - 1] = '\0';
     config_unlock();
-    serial_log("CFG", "wifi_pass=UPDATED");
+    serial_log("CFG", "pass=SET");
 }
 
 void config_set_mqtt(const char* ip, uint16_t port) {
@@ -462,7 +460,7 @@ void config_set_mqtt(const char* ip, uint16_t port) {
     g_sys_config.mqtt_port = port;
     config_unlock();
     
-    serial_log("CFG", "mqtt_ram_upd broker=%s:%d", g_sys_config.mqtt_ip, g_sys_config.mqtt_port);
+    serial_log("CFG", "ip=%s:%d", g_sys_config.mqtt_ip, g_sys_config.mqtt_port);
 }
 
 void config_set_mqtt_ip(const char* ip) {
@@ -470,21 +468,21 @@ void config_set_mqtt_ip(const char* ip) {
     strncpy(g_sys_config.mqtt_ip, ip, MAX_IP_LEN);
     g_sys_config.mqtt_ip[MAX_IP_LEN - 1] = '\0';
     config_unlock();
-    serial_log("CFG", "mqtt_ip=%s", ip);
+    serial_log("CFG", "ip=%s", ip);
 }
 
 void config_set_mqtt_port(uint16_t port) {
     config_lock();
     g_sys_config.mqtt_port = port;
     config_unlock();
-    serial_log("CFG", "mqtt_port=%d", port);
+    serial_log("CFG", "port=%d", port);
 }
 
 void config_set_wifi_enabled(bool enabled) {
     config_lock();
     g_sys_config.wifi_enabled = enabled ? 1 : 0;
     config_unlock();
-    serial_log("CFG", "wifi_ena=%d", enabled ? 1 : 0);
+    serial_log("CFG", "wifi=%s", enabled ? "ON" : "OFF");
 }
 
 void config_set_adc_thresholds(float v_syringe, float v_occ, float v_release) {
@@ -497,7 +495,7 @@ void config_set_adc_thresholds(float v_syringe, float v_occ, float v_release) {
     cmd_send_set_adc_thresholds(g_sys_config.thresh_syringe_contact_v,
                                 g_sys_config.thresh_occlusion_v,
                                 g_sys_config.thresh_occ_release_v);
-    serial_log("CFG", "adc_thr cont=%.2fV occ=%.2fV rel=%.2fV",
+    serial_log("CFG", "syr=%.2f occ=%.2f rel=%.2f",
            g_sys_config.thresh_syringe_contact_v,
            g_sys_config.thresh_occlusion_v,
            g_sys_config.thresh_occ_release_v);
@@ -509,5 +507,5 @@ void config_set_antibolus_mode(bool auto_enabled) {
     config_unlock();
 
     cmd_send_set_antibolus_mode(auto_enabled);
-    serial_log("CFG", "antibolus=%s", auto_enabled ? "AUTO" : "MANUAL");
+    serial_log("CFG", "abol=%s", auto_enabled ? "AUTO" : "MANUAL");
 }

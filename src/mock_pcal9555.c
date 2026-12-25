@@ -34,7 +34,7 @@ void mock_pcal9555_set_pin(uint8_t pin, bool level) {
 
 static void task_mock_pcal9555(void *params) {
     (void)params;
-    serial_log("SYS", "mock_pcal=INIT play=1 bolus=1 det=1 chrg=0 batt=0");
+    serial_log("SYS", "exp=MOCK");
 
     // Emisión inicial para sincronizar el snapshot de los consumidores EDA
     CORE0_EMIT(EV_ACT_IO_EXP_INPUT, param, (uint32_t)s_mock_inputs);

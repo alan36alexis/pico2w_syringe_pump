@@ -133,7 +133,7 @@ static bool boot_switch_pressed(void) {
 
 static void boot_latch(void) {
     if (!boot_switch_pressed()) {
-        serial_log("!PWR", "latch=NO reason=switch_released");
+        serial_log("!PWR", "latch=NO why=sw_released");
         return;
     }
 
@@ -141,15 +141,15 @@ static void boot_latch(void) {
     bool have_vin = xQueuePeek(s_vin_q, &raw, pdMS_TO_TICKS(POWER_BOOT_VIN_TIMEOUT_MS)) == pdTRUE;
     float volts = power_raw_to_volts(raw);
     if (!have_vin || !power_voltage_ok_to_boot(volts)) {
-        serial_log("!PWR", "latch=NO reason=%s vbus=%.2fV",
-                   have_vin ? "low_voltage" : "no_vin_sample", volts);
+        serial_log("!PWR", "latch=NO why=%s vbus=%.2f",
+                   have_vin ? "low_volt" : "no_sample", volts);
         return;
     }
 
     bool ok = false;
     for (int i = 0; i < POWER_PCAL_RETRIES && !ok; i++)
         ok = io_expander_set_output(EXP_PIN_OFF_CNTL, true);
-    serial_log(ok ? "SYS" : "!PWR", "latch=%s vbus=%.2fV t=%ums",
+    serial_log(ok ? "SYS" : "!PWR", "latch=%s vbus=%.2f t=%u",
                ok ? "OK" : "I2C_FAIL", volts,
                (unsigned)ticks_to_ms(xTaskGetTickCount()));
 }
@@ -195,7 +195,7 @@ static void save_shutdown_record(PowerOffReason_t reason, Core1State_t st) {
     rec.progress_pct  = s_progress_pct;
     taskEXIT_CRITICAL();
     if (!config_manager_save_shutdown(&rec))
-        serial_log("!PWR", "off_record=NOT_SAVED");
+        serial_log("!PWR", "off_rec=NOT_SAVED");
 }
 
 static void power_off(PowerOffReason_t reason) {
@@ -218,7 +218,7 @@ static void power_off(PowerOffReason_t reason) {
     if (stopped && core1_alive)
         save_shutdown_record(reason, st);
     else
-        serial_log("!PWR", "off_record=SKIPPED stopped=%d core1=%d", stopped, core1_alive);
+        serial_log("!PWR", "off_rec=SKIPPED stop=%d core1=%d", stopped, core1_alive);
 
     beep(1, 500);
     vTaskDelay(pdMS_TO_TICKS(POWER_NOTIFY_DELAY_MS));
@@ -258,7 +258,7 @@ static void process_vin(uint16_t raw) {
 
     if (evt & POWER_EVT_MODE_CHANGED) {
         if (s_monitor.mode == POWER_MODE_UNKNOWN) {
-            serial_log("!PWR", "vin_sens=INVALID vbus=%.2fV", s_monitor.vbus_v);
+            serial_log("!PWR", "vin=INVALID vbus=%.2f", s_monitor.vbus_v);
         } else {
             CORE0_EMIT(EV_PWR_MAINS_DETECT, param, (uint32_t)(line ? 1 : 0));
             // En el bus de baterías, fin de carga y corte de AC son indistinguibles
@@ -290,7 +290,7 @@ static void task_power(void *arg) {
     bool latched = false;
 
     if (!expander_boot_init(&latched)) {
-        serial_log("!SYS", "i2c_exp=NOT_FOUND addr=0x%02X", PCAL9555_I2C_ADDR_DEFAULT);
+        serial_log("!SYS", "exp=NOT_FOUND addr=0x%02X", PCAL9555_I2C_ADDR_DEFAULT);
 #if ENABLE_MOCK_PCAL9555
         mock_pcal9555_start_task(1);
 #endif
@@ -298,10 +298,10 @@ static void task_power(void *arg) {
         vTaskDelete(NULL);
         return;
     }
-    serial_log("SYS", "i2c_exp=OK addr=0x%02X", PCAL9555_I2C_ADDR_DEFAULT);
+    serial_log("SYS", "exp=OK addr=0x%02X", PCAL9555_I2C_ADDR_DEFAULT);
 
     if (latched)
-        serial_log("SYS", "latch=KEPT reason=mcu_restart");
+        serial_log("SYS", "latch=KEPT why=mcu_restart");
     else
         boot_latch();
 

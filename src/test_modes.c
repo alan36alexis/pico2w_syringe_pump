@@ -14,7 +14,7 @@ void test_rpm_movement_demo(TMC2209_t *motor) {
     // Nota: Asegúrate de que steps_per_rev y microsteps estén configurados en 'motor'
     int32_t speed_val = tmc2209_compute_vactual(motor, 60.0f);
 
-    serial_log("TST", "vactual=%d rpm=60", speed_val);
+    serial_log("TST", "vact=%d rpm=60", speed_val);
     
     // Mover en sentido horario (UART)
     tmc2209_set_vactual(motor, speed_val);
@@ -59,7 +59,7 @@ void test_stallguard_analysis(TMC2209_t *motor) {
             
             // Aquí deberías llamar a tu función de setear corriente en Amperes si la mueves a un common.h
             // Por ahora solo imrimimos
-            serial_log("TST", "run_current=%.2fA", run_current);
+            serial_log("TST", "irun=%.2f", run_current);
             
             sleep_ms(10);
             // tmc2209_set_current_amps(motor, run_current, 0.05f); // Necesita ser pública
@@ -73,7 +73,7 @@ void test_stallguard_analysis(TMC2209_t *motor) {
         uint32_t sg_result_raw = tmc2209_read_register(motor, 0x41); // SG_RESULT
         sg_result_filtered = (sg_result_raw * alpha) + (sg_result_filtered * (1 - alpha));
         
-        serial_log("TST", "sg_raw=%u sg_filt=%u", sg_result_raw, sg_result_filtered);
+        serial_log("TST", "sg=%u sgf=%u", sg_result_raw, sg_result_filtered);
         sleep_ms(100);
     }
 }
@@ -95,7 +95,7 @@ void test_microstepping_cycle(TMC2209_t *motor, bool use_uart_mode) {
     }
 
     uint16_t msteps_read = tmc2209_get_microsteps(motor);
-    serial_log("TST", "ms_idx=%d msteps_read=%d", ms_idx, msteps_read);
+    serial_log("TST", "idx=%d ms=%d", ms_idx, msteps_read);
 
     ms_idx++;
     if (ms_idx >= 4) ms_idx = 0;

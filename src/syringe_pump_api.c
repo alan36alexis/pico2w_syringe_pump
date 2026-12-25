@@ -187,7 +187,7 @@ void Pump_SetOcclusionThreshold(uint8_t level) {
 uint16_t Pump_ReadOcclusionSensor(void) {
     uint16_t raw_val = core1_get_occlusion_adc_raw();
     float voltage = (float)raw_val * 3.3f / (float)(1 << 12);
-    serial_log("ADC", "raw=%u volt=%.2fV", raw_val, voltage);
+    serial_log("ADC", "raw=%u v=%.2f", raw_val, voltage);
     return raw_val;
 }
 

@@ -16,9 +16,9 @@
  * Dispatch order preserves the priority implicit in the original switch:
  *   global (LSW, fault, stall, timeout) > local state logic.
  *
- * IEC 62304 traceability: fsm_audit_coverage() produces a runtime coverage
- * matrix. Every (state, event) cell must be classified; SIN_CLASIFICAR == 0
- * is a build criterion for each commit that modifies the table.
+ * IEC 62304 traceability: tools/fsm_test/test_fsm_audit.c checks on the PC the
+ * coverage matrix of these tables. It must pass on every commit that modifies
+ * them.
  *
  * StallGuard note: TMC2209 SG_RESULT is unreliable at low speeds (the
  * exact regime where homing and release moves operate), so it is NOT used
@@ -194,7 +194,7 @@ Core1State_t fsm_dispatch(FsmCtx_t *ctx, Core1State_t state, Core1Event_t event)
  * @brief Determine the default policy for an unmatched (state, event) pair.
  *
  * Returns POL_IGNORE or POL_ILLEGAL. Never returns POL_VALID (that is only
- * used by fsm_audit_coverage() to mark table-covered cells).
+ * for table-covered cells).
  *
  * Current stub: returns POL_IGNORE for all cells.
  * Commit 6 refines this with the full classification.
@@ -209,22 +209,6 @@ FsmPolicy_t fsm_default_policy(Core1State_t state, Core1Event_t event);
  * (cubre STOP, fault, reset y release espontáneo del switch).
  */
 void fsm_service_release_deadtime(FsmCtx_t *ctx, Core1State_t state);
-
-/**
- * @brief Audit FSM table coverage over the full ST_COUNT × EV_COUNT matrix.
- *
- * For each cell, checks:
- *   - Covered by GLOBAL[] (applies to all states except ST_FAULT)
- *   - Covered by TRANSITIONS[] (specific from/trigger pair)
- *   - Classified by fsm_default_policy() as IGNORE or ILLEGAL
- *   - SIN_CLASIFICAR: cell not covered by any of the above (must be 0)
- *
- * Commit 3 extends this to assert that every "wait state" (HOMING,
- * SEARCHING_EOT, CALIB_*, RELEASING_*) has at least one exit to ST_FAULT.
- *
- * Outputs via printf (host builds) or LOG_DEBUG (embedded).
- */
-void fsm_audit_coverage(void);
 
 /* ---- Guards ---- */
 bool guard_is_calibrating(const FsmCtx_t *ctx);

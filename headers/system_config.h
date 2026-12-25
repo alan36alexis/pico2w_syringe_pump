@@ -6,12 +6,8 @@
 // --- System Flags ---
 #define ENABLE_ENCODER true
 #define USE_QUADRATURE_ENCODER true
-#define ENABLE_SERIAL_ANSI_COLOR                                               \
-  1 // 1 = Colores ANSI en terminal serie, 0 = Texto plano estándar
 
-// --- Serial Terminal Throttling & UI ---
-#define ENABLE_SERIAL_PROGRESS_BAR                                             \
-  1 // 1 = Barra visual con \r en terminal serie, 0 = Log simple prg=...
+// --- Serial Terminal Throttling ---
 #define SERIAL_THROTTLE_PROGRESS_MS                                            \
   300u // Intervalo mínimo de log de progreso en terminal (~3 Hz)
 #define SERIAL_THROTTLE_SPEED_MS                                               \

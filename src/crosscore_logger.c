@@ -20,62 +20,56 @@ LogFilterConfig_t g_log_filter = {
     .show_net = true,
     .show_sys = true,
     .show_cmd = true,
-    .show_dbg = true
+    .show_dbg = true,
+    .show_app = true,
+    .show_ui  = true,
+    .show_tst = true
 };
 
-void log_filter_set(const char *hdr, bool state) {
-    if (strcmp(hdr, "ALL") == 0) {
-        g_log_filter.show_tgt = state;
-        g_log_filter.show_cfg = state;
-        g_log_filter.show_kin = state;
-        g_log_filter.show_prf = state;
-        g_log_filter.show_fsm = state;
-        g_log_filter.show_adc = state;
-        g_log_filter.show_prg = state;
-        g_log_filter.show_enc = state;
-        g_log_filter.show_mtr = state;
-        g_log_filter.show_hws = state;
-        g_log_filter.show_net = state;
-        g_log_filter.show_sys = state;
-        g_log_filter.show_cmd = state;
-        g_log_filter.show_dbg = state;
-    } else if (strcmp(hdr, "TGT") == 0) g_log_filter.show_tgt = state;
-    else if (strcmp(hdr, "CFG") == 0) g_log_filter.show_cfg = state;
-    else if (strcmp(hdr, "KIN") == 0) g_log_filter.show_kin = state;
-    else if (strcmp(hdr, "PRF") == 0) g_log_filter.show_prf = state;
-    else if (strcmp(hdr, "FSM") == 0) g_log_filter.show_fsm = state;
-    else if (strcmp(hdr, "ADC") == 0) g_log_filter.show_adc = state;
-    else if (strcmp(hdr, "PRG") == 0) g_log_filter.show_prg = state;
-    else if (strcmp(hdr, "ENC") == 0) g_log_filter.show_enc = state;
-    else if (strcmp(hdr, "MTR") == 0) g_log_filter.show_mtr = state;
-    else if (strcmp(hdr, "MOT") == 0) g_log_filter.show_mtr = state;
-    else if (strcmp(hdr, "HWS") == 0) g_log_filter.show_hws = state;
-    else if (strcmp(hdr, "NET") == 0) g_log_filter.show_net = state;
-    else if (strcmp(hdr, "SYS") == 0) g_log_filter.show_sys = state;
-    else if (strcmp(hdr, "CMD") == 0) g_log_filter.show_cmd = state;
-    else if (strcmp(hdr, "DBG") == 0) g_log_filter.show_dbg = state;
+// Categorías filtrables. Varias pueden compartir el mismo flag.
+static const struct {
+    const char *tag;
+    bool       *flag;
+} LOG_CATEGORIES[] = {
+    { "TGT", &g_log_filter.show_tgt },
+    { "CFG", &g_log_filter.show_cfg },
+    { "KIN", &g_log_filter.show_kin },
+    { "PRF", &g_log_filter.show_prf },
+    { "FSM", &g_log_filter.show_fsm },
+    { "ADC", &g_log_filter.show_adc },
+    { "PRG", &g_log_filter.show_prg },
+    { "ENC", &g_log_filter.show_enc },
+    { "MTR", &g_log_filter.show_mtr },
+    { "MOT", &g_log_filter.show_mtr },
+    { "TMC", &g_log_filter.show_mtr },
+    { "HWS", &g_log_filter.show_hws },
+    { "NET", &g_log_filter.show_net },
+    { "SYS", &g_log_filter.show_sys },
+    { "CMD", &g_log_filter.show_cmd },
+    { "DBG", &g_log_filter.show_dbg },
+    { "APP", &g_log_filter.show_app },
+    { "UI",  &g_log_filter.show_ui  },
+    { "TST", &g_log_filter.show_tst },
+};
+#define LOG_CATEGORY_COUNT (sizeof(LOG_CATEGORIES) / sizeof(LOG_CATEGORIES[0]))
+
+bool log_filter_set(const char *hdr, bool state) {
+    bool all = (strcmp(hdr, "ALL") == 0);
+    bool found = false;
+    for (size_t i = 0; i < LOG_CATEGORY_COUNT; i++) {
+        if (all || strcmp(hdr, LOG_CATEGORIES[i].tag) == 0) {
+            *LOG_CATEGORIES[i].flag = state;
+            found = true;
+        }
+    }
+    return found;
 }
 
 bool log_filter_is_enabled(const char *tag) {
-    if (!tag || tag[0] == '\0') return true;
-    if (tag[0] == '!') return true; // Alarms and errors are never silenced
-    if (strncmp(tag, "FSM", 3) == 0) return g_log_filter.show_fsm;
-    if (strncmp(tag, "NET", 3) == 0) return g_log_filter.show_net;
-    if (strncmp(tag, "MOT", 3) == 0) return g_log_filter.show_mtr;
-    if (strncmp(tag, "MTR", 3) == 0) return g_log_filter.show_mtr;
-    if (strncmp(tag, "TMC", 3) == 0) return g_log_filter.show_mtr;
-    if (strncmp(tag, "ENC", 3) == 0) return g_log_filter.show_enc;
-    if (strncmp(tag, "PRG", 3) == 0) return g_log_filter.show_prg;
-    if (strncmp(tag, "TGT", 3) == 0) return g_log_filter.show_tgt;
-    if (strncmp(tag, "CFG", 3) == 0) return g_log_filter.show_cfg;
-    if (strncmp(tag, "KIN", 3) == 0) return g_log_filter.show_kin;
-    if (strncmp(tag, "PRF", 3) == 0) return g_log_filter.show_prf;
-    if (strncmp(tag, "ADC", 3) == 0) return g_log_filter.show_adc;
-    if (strncmp(tag, "ACT", 3) == 0) return g_log_filter.show_adc;
-    if (strncmp(tag, "HWS", 3) == 0) return g_log_filter.show_hws;
-    if (strncmp(tag, "SYS", 3) == 0) return g_log_filter.show_sys;
-    if (strncmp(tag, "CMD", 3) == 0) return g_log_filter.show_cmd;
-    if (strncmp(tag, "DBG", 3) == 0) return g_log_filter.show_dbg;
+    if (!tag || tag[0] == '!') return true; // Alarms and errors are never silenced
+    for (size_t i = 0; i < LOG_CATEGORY_COUNT; i++) {
+        if (strcmp(tag, LOG_CATEGORIES[i].tag) == 0) return *LOG_CATEGORIES[i].flag;
+    }
     return true;
 }
 

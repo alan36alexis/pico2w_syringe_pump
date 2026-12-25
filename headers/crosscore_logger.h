@@ -22,10 +22,14 @@ typedef struct {
     bool show_sys; // System health & Power
     bool show_cmd; // CLI / MQTT Command results
     bool show_dbg; // Core 1 / General debug
+    bool show_app; // Clinical session
+    bool show_ui;  // TFT screen actions
+    bool show_tst; // Bench test modes
 } LogFilterConfig_t;
 
 extern LogFilterConfig_t g_log_filter;
-void log_filter_set(const char *hdr, bool state);
+// hdr: a category or "ALL". Returns false if the category does not exist.
+bool log_filter_set(const char *hdr, bool state);
 bool log_filter_is_enabled(const char *tag);
 
 // Event IDs

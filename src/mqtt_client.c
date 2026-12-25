@@ -88,7 +88,7 @@ void mqtt_rx_task(void *params) {
     while (1) {
         if (xQueueReceive(mqtt_rx_queue, &msg, portMAX_DELAY) == pdTRUE) {
             if (!mqtt_envelope_parse(msg.payload, &env)) {
-                serial_log("CMD", "ERR=mqtt_bad_format");
+                serial_log("CMD", "err=mqtt_format");
                 publish_ack(&env, false, "bad_format");
                 continue;
             }
@@ -122,7 +122,7 @@ static void mqtt_connection_cb(mqtt_client_t *client, void *arg, mqtt_connection
 
         err_t err = mqtt_subscribe(client, topic_cmd(), 1, mqtt_request_cb, NULL);
         if (err != ERR_OK) {
-            serial_log("!NET", "ERR=mqtt_sub code=%d", err);
+            serial_log("!NET", "err=mqtt_sub rc=%d", err);
         }
 
         // Publish online status with retain so the dashboard always sees it
@@ -156,7 +156,7 @@ void mqtt_client_task(void *params) {
     cyw43_arch_lwip_end();
 
     if (mqtt_client == NULL) {
-        serial_log("!NET", "ERR=mqtt_client_create");
+        serial_log("!NET", "err=mqtt_create");
         vTaskDelete(NULL);
         return;
     }
@@ -200,7 +200,7 @@ void mqtt_client_task(void *params) {
                 cyw43_arch_lwip_end();
 
                 if (err != ERR_OK && err != -10 /* ERR_ISCONN: conexión ya en curso */) {
-                    serial_log("!NET", "ERR=mqtt_connect code=%d", err);
+                    serial_log("!NET", "err=mqtt_conn rc=%d", err);
                 }
             }
             vTaskDelay(pdMS_TO_TICKS(MQTT_TASK_DELAY_MS));
@@ -220,7 +220,7 @@ void mqtt_client_task(void *params) {
                 err = publish_now(msg.topic, msg.payload, 0, false);
                 if (err != ERR_OK) {
                     s_mqtt_tx_drops++;
-                    serial_log("!NET", "ERR=mqtt_publish code=%d topic=%s len=%u",
+                    serial_log("!NET", "err=mqtt_pub rc=%d topic=%s n=%u",
                                err, msg.topic, (unsigned)strlen(msg.payload));
                 }
                 continue; // Puede haber llegado algo crítico
@@ -275,7 +275,7 @@ uint32_t mqtt_get_tx_drops(void) {
 
 void mqtt_client_force_reconnect(void) {
     if (mqtt_client != NULL && mqtt_client_is_connected(mqtt_client)) {
-        serial_log("NET", "mqtt=DISCONNECTING_FORCED");
+        serial_log("NET", "mqtt=RESET");
         cyw43_arch_lwip_begin();
         mqtt_disconnect(mqtt_client);
         cyw43_arch_lwip_end();

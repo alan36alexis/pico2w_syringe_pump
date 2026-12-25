@@ -6,7 +6,7 @@
  * Wired into core1_main.c under #ifdef ENABLE_FSM_TABLE in Commit 5.
  *
  * Table sizes asserted at compile time via _Static_assert.
- * Run fsm_audit_coverage() at boot to verify SIN_CLASIFICAR == 0.
+ * Coverage audit: tools/fsm_test/test_fsm_audit.c (runs on the PC).
  *
  * IEC 62304 change log:
  *   Commit 2 — baseline table structure; 28 preserved transitions + stubs.
@@ -20,15 +20,10 @@
 
 #include "pico/time.h"
 
-#include <assert.h>
 #include <math.h>
-#include <stdio.h>
+#include <stddef.h>
 
-#ifdef ENABLE_LOG_DEBUG
 #define LOG_DEBUG(...) logger_send_string(__VA_ARGS__)
-#else
-#define LOG_DEBUG(...)
-#endif
 
 /* -------------------------------------------------------------------------
  * Compile-time coverage: table sizes must match enum sentinels.
@@ -236,7 +231,7 @@ static void act_stop_on_contact(FsmCtx_t *ctx) {
     ctx->deadline_active = false;
     ctx->syringe_start_encoder_count = ctx->current_encoder_count;
     ctx->has_syringe_contact = true;
-    LOG_DEBUG("[FSM]: contact enc=%ld pos=%.1fum\n",
+    LOG_DEBUG("[FSM]: contact=1 enc=%ld pos=%.1f",
               (long)ctx->syringe_start_encoder_count,
               (float)ctx->syringe_start_encoder_count * calc_um_per_pulse(ctx->use_quadrature));
 }
@@ -315,7 +310,7 @@ static void act_occ_release_move(FsmCtx_t *ctx) {
         release_um = dist_to_lsw_start;
     }
 
-    LOG_DEBUG("[FSM]: occ_rel tgt=-%.1fum max=%.1fum pos=%.1fum\n",
+    LOG_DEBUG("[FSM]: occ_rel=-%.1f max=%.1f pos=%.1f",
               release_um, OCCLUSION_RELEASE_MAX_UM, current_pos_um);
 
     if (release_um < CORRECTION_DEADBAND_UM) {
@@ -348,7 +343,7 @@ static void act_resume_dispense_complete(FsmCtx_t *ctx) {
     if (ctx->scl) {
         ctx->scl->waiting_for_correction = false;
     }
-    LOG_DEBUG("[FSM]: resume=done\n");
+    LOG_DEBUG("[FSM]: resume=DONE");
 }
 
 /* Resume the original dispense: calculates remaining distance from initial target
@@ -359,7 +354,7 @@ static void act_resume_dispense(FsmCtx_t *ctx) {
     int32_t delta_counts = ctx->current_encoder_count - ctx->dispense_start_encoder_count;
     float net_moved_um = (float)delta_counts * um_per_pulse;
 
-    LOG_DEBUG("[FSM]: resume rem=%.1fum net=%.1fum vel=%.1fum/s\n",
+    LOG_DEBUG("[FSM]: resume=RUN rem=%.1f net=%.1f v=%.1f",
               remaining_um, net_moved_um, ctx->dispense_velocity_ums);
 
     closed_loop_init_move(ctx->scl, remaining_um, ctx->dispense_velocity_ums,
@@ -586,7 +581,7 @@ Core1State_t fsm_dispatch(FsmCtx_t *ctx, Core1State_t state, Core1Event_t event)
         /* Decision A (Alan, 2026-06-26): illegal transition -> ST_FAULT + log.
          * Full implementation deferred to Commit 6 pending state-by-state
          * review. Stub: log only, no fault yet. */
-        LOG_DEBUG("[!FSM]: illegal st=%d ev=%d\n", (int)state, (int)event);
+        LOG_DEBUG("[!FSM]: err=illegal st=%d ev=%d", (int)state, (int)event);
     }
     return state; /* POL_IGNORE or POL_ILLEGAL stub: stay in current state */
 }
@@ -621,108 +616,4 @@ FsmPolicy_t fsm_default_policy(Core1State_t state, Core1Event_t event)
     (void)state;
     (void)event;
     return POL_IGNORE;
-}
-
-/* -------------------------------------------------------------------------
- * fsm_audit_coverage — iterates the full matrix and classifies every cell.
- * SIN_CLASIFICAR must be 0; an assert fires if not.
- * ------------------------------------------------------------------------- */
-void fsm_audit_coverage(void)
-{
-    int covered_global     = 0;
-    int covered_local      = 0;
-    int policy_ignore      = 0;
-    int policy_illegal     = 0;
-    int sin_clasificar     = 0;
-
-    for (int s = 0; s < (int)ST_COUNT; s++) {
-        for (int e = 0; e < (int)EV_COUNT; e++) {
-            Core1State_t state = (Core1State_t)s;
-            Core1Event_t event = (Core1Event_t)e;
-
-            /* Skip EV_NONE — it is never dispatched */
-            if (event == EV_NONE) continue;
-
-            bool matched = false;
-
-            /* Check GLOBAL[] (applies to all states except ST_FAULT) */
-            if (state != ST_FAULT) {
-                for (int g = 0; g < GLOBAL_SIZE && !matched; g++) {
-                    if (GLOBAL[g].trigger == event) {
-                        covered_global++;
-                        matched = true;
-                    }
-                }
-            }
-
-            /* Check TRANSITIONS[] */
-            if (!matched) {
-                for (int t = 0; t < TRANSITIONS_SIZE && !matched; t++) {
-                    if (TRANSITIONS[t].from == state &&
-                        TRANSITIONS[t].trigger == event) {
-                        covered_local++;
-                        matched = true;
-                    }
-                }
-            }
-
-            /* Apply default policy */
-            if (!matched) {
-                FsmPolicy_t pol = fsm_default_policy(state, event);
-                if      (pol == POL_IGNORE)   policy_ignore++;
-                else if (pol == POL_ILLEGAL)  policy_illegal++;
-                else {
-                    /* POL_VALID returned by default_policy is a bug */
-                    printf("[FSM_AUDIT]: SIN_CLASIFICAR: state=%d event=%d pol=%d\n",
-                           s, e, (int)pol);
-                    sin_clasificar++;
-                }
-            }
-        }
-    }
-
-    int total = (int)ST_COUNT * ((int)EV_COUNT - 1); /* exclude EV_NONE */
-    printf("[FSM_AUDIT]: total=%d  global=%d  local=%d  ignore=%d  illegal=%d  SIN_CLASIFICAR=%d\n",
-           total, covered_global, covered_local,
-           policy_ignore, policy_illegal, sin_clasificar);
-
-    assert(sin_clasificar == 0 &&
-           "fsm_audit_coverage: SIN_CLASIFICAR > 0 — add rows or refine default_policy()");
-
-    /* Commit 3: verify every wait-state has at least one explicit fault exit in
-     * TRANSITIONS[] (Layer 1 — spatial completeness).  GLOBAL[] provides
-     * Layers 2 and 3 for all states automatically; this check is specifically
-     * about Layer 1 coverage so that the audit catches if a new wait-state is
-     * added to the enum without a corresponding fault row. */
-    static const Core1State_t WAIT_STATES[] = {
-        ST_HOMING,
-        ST_SEARCHING_EOT,
-        ST_CALIB_SEEK_START,
-        ST_CALIB_SEEK_END,
-        ST_RELEASING_LSW_START,
-        ST_RELEASING_LSW_END,
-        ST_OCCLUSION_RELEASE,
-    };
-    int wait_state_count = (int)(sizeof(WAIT_STATES) / sizeof(WAIT_STATES[0]));
-    int missing_fault_exit = 0;
-
-    for (int w = 0; w < wait_state_count; w++) {
-        Core1State_t ws = WAIT_STATES[w];
-        bool has_fault_exit = false;
-        for (int t = 0; t < TRANSITIONS_SIZE && !has_fault_exit; t++) {
-            if (TRANSITIONS[t].from == ws && TRANSITIONS[t].to == ST_FAULT) {
-                has_fault_exit = true;
-            }
-        }
-        if (!has_fault_exit) {
-            printf("[FSM_AUDIT]: MISSING Layer-1 fault exit for wait-state %d\n", (int)ws);
-            missing_fault_exit++;
-        }
-    }
-
-    printf("[FSM_AUDIT]: wait-state Layer-1 check: %d/%d covered, missing=%d\n",
-           wait_state_count - missing_fault_exit, wait_state_count, missing_fault_exit);
-
-    assert(missing_fault_exit == 0 &&
-           "fsm_audit_coverage: a wait-state has no Layer 1 fault exit in TRANSITIONS[]");
 }

@@ -17,7 +17,7 @@
 #define CMD_ACTION_LOWLEVEL 0xFF
 
 static inline void print_fsm_rejected(void) {
-    serial_log("CMD", "ERR=rejected fsm=%s", get_state_name(cmd_gate_get_fsm_state()));
+    serial_log("CMD", "err=rejected st=%s", get_state_name(cmd_gate_get_fsm_state()));
 }
 
 static CmdDispatchResult_t dispatch_result(bool ok, const char *reason,
@@ -32,6 +32,13 @@ static CmdDispatchResult_t dispatch_result(bool ok, const char *reason,
     };
     CORE0_EMIT(EV_APP_CMD_EXECUTED, manual_op, op);
     return (CmdDispatchResult_t){ .accepted = ok, .reason = reason };
+}
+
+static CmdDispatchResult_t set_log_filter(const char *hdr, bool state, CmdSource_t src) {
+    bool ok = log_filter_set(hdr, state);
+    if (ok) serial_log("CMD", "log=%s on=%d", hdr, state ? 1 : 0);
+    else    serial_log("CMD", "err=no_category log=%s", hdr);
+    return dispatch_result(ok, ok ? "ok" : "bad_format", src, CMD_ACTION_LOWLEVEL);
 }
 
 CmdDispatchResult_t cmd_dispatch_string(const char *str, CmdSource_t src, int32_t cid) {
@@ -63,7 +70,7 @@ CmdDispatchResult_t cmd_dispatch_string(const char *str, CmdSource_t src, int32_
     if (strncmp(str, "fsm_dispense,", 13) == 0) {
         float target = 0.0f, vel = 0.0f;
         if (sscanf(str + 13, "%f,%f", &target, &vel) != 2) {
-            serial_log("CMD", "ERR=bad_format use=fsm_dispense,TARGET_UM,VELOCITY_UMS");
+            serial_log("CMD", "err=format cmd=fsm_dispense");
             return dispatch_result(false, "bad_format", src, (uint8_t)PUMP_ACTION_START_DISPENSE);
         }
         bool ok = cmd_gate_execute(PUMP_ACTION_START_DISPENSE, target, vel);
@@ -130,7 +137,7 @@ CmdDispatchResult_t cmd_dispatch_string(const char *str, CmdSource_t src, int32_
         tmp[sizeof(tmp) - 1] = '\0';
         char *comma = strchr(tmp, ',');
         if (!comma) {
-            serial_log("CMD", "ERR=bad_format use=nsteps,STEPS,FREQ_HZ");
+            serial_log("CMD", "err=format cmd=nsteps");
             return dispatch_result(false, "bad_format", src, CMD_ACTION_LOWLEVEL);
         }
         *comma = '\0';
@@ -145,18 +152,14 @@ CmdDispatchResult_t cmd_dispatch_string(const char *str, CmdSource_t src, int32_
         strcmp(str, "ADC") == 0 || strcmp(str, "READ_ADC") == 0) {
         uint16_t raw = core1_get_occlusion_adc_raw();
         float volt = (float)raw * 3.3f / 4095.0f;
-        serial_log("ADC", "raw=%u volt=%.3fV", raw, volt);
+        serial_log("CMD", "adc=%u v=%.3f", raw, volt);
         return dispatch_result(true, "ok", src, CMD_ACTION_LOWLEVEL);
     }
     if (strncmp(str, "log_en,", 7) == 0) {
-        log_filter_set(str + 7, true);
-        serial_log("CFG", "log_en=%s", str + 7);
-        return dispatch_result(true, "ok", src, CMD_ACTION_LOWLEVEL);
+        return set_log_filter(str + 7, true, src);
     }
     if (strncmp(str, "log_dis,", 8) == 0) {
-        log_filter_set(str + 8, false);
-        serial_log("CFG", "log_dis=%s", str + 8);
-        return dispatch_result(true, "ok", src, CMD_ACTION_LOWLEVEL);
+        return set_log_filter(str + 8, false, src);
     }
 
     // ------------------------------------------------------------------
@@ -169,7 +172,7 @@ CmdDispatchResult_t cmd_dispatch_string(const char *str, CmdSource_t src, int32_
         char *p_ssid = tmp;
         char *p_pass = strchr(p_ssid, ',');
         if (!p_pass) {
-            serial_log("CFG", "ERR=bad_format use=wifi_add,<ssid>,<pass>[,<mqtt_ip>[,<port>]]");
+            serial_log("CFG", "err=format cmd=wifi_add");
             return dispatch_result(false, "bad_format", src, CMD_ACTION_LOWLEVEL);
         }
         *p_pass = '\0';
@@ -202,11 +205,11 @@ CmdDispatchResult_t cmd_dispatch_string(const char *str, CmdSource_t src, int32_
     if (strcmp(str, "wifi_list") == 0 || strcmp(str, "WIFI_LIST") == 0) {
         WifiProfile_t profiles[MAX_WIFI_PROFILES];
         int count = config_wifi_profile_get_all(profiles, MAX_WIFI_PROFILES);
-        serial_log("CFG", "profiles count=%d max=%d active='%s' broker=%s:%d",
+        serial_log("CFG", "prof=%d/%d ssid='%s' ip=%s:%d",
                    count, MAX_WIFI_PROFILES,
                    g_sys_config.wifi_ssid, g_sys_config.mqtt_ip, g_sys_config.mqtt_port);
         for (int i = 0; i < count; i++) {
-            serial_log("CFG", "prof [%d/%d] ssid='%-20s' sec=%s broker=%s:%d",
+            serial_log("CFG", "n=%d/%d ssid='%s' sec=%s ip=%s:%d",
                    i + 1, count,
                    profiles[i].ssid,
                    (profiles[i].pass[0] != '\0') ? "WPA2" : "OPEN",
@@ -234,7 +237,7 @@ CmdDispatchResult_t cmd_dispatch_string(const char *str, CmdSource_t src, int32_
         tmp[sizeof(tmp) - 1] = '\0';
         char *comma = strchr(tmp, ',');
         if (!comma) {
-            serial_log("CFG", "ERR=bad_format use=config_wifi,SSID,PASS");
+            serial_log("CFG", "err=format cmd=config_wifi");
             return dispatch_result(false, "bad_format", src, CMD_ACTION_LOWLEVEL);
         }
         *comma = '\0';
@@ -248,7 +251,7 @@ CmdDispatchResult_t cmd_dispatch_string(const char *str, CmdSource_t src, int32_
         tmp[sizeof(tmp) - 1] = '\0';
         char *comma = strchr(tmp, ',');
         if (!comma) {
-            serial_log("CFG", "ERR=bad_format use=config_mqtt,IP,PORT");
+            serial_log("CFG", "err=format cmd=config_mqtt");
             return dispatch_result(false, "bad_format", src, CMD_ACTION_LOWLEVEL);
         }
         *comma = '\0';
@@ -278,13 +281,13 @@ CmdDispatchResult_t cmd_dispatch_string(const char *str, CmdSource_t src, int32_
         tmp[sizeof(tmp) - 1] = '\0';
         char *c1 = strchr(tmp, ',');
         if (!c1) {
-            serial_log("CFG", "ERR=bad_format use=config_thresholds,V_SYR,V_OCC,V_REL");
+            serial_log("CFG", "err=format cmd=config_thresholds");
             return dispatch_result(false, "bad_format", src, CMD_ACTION_LOWLEVEL);
         }
         *c1 = '\0';
         char *c2 = strchr(c1 + 1, ',');
         if (!c2) {
-            serial_log("CFG", "ERR=bad_format use=config_thresholds,V_SYR,V_OCC,V_REL");
+            serial_log("CFG", "err=format cmd=config_thresholds");
             return dispatch_result(false, "bad_format", src, CMD_ACTION_LOWLEVEL);
         }
         *c2 = '\0';
@@ -322,7 +325,7 @@ CmdDispatchResult_t cmd_dispatch_string(const char *str, CmdSource_t src, int32_
         } else if (strcmp(val, "auto") == 0 || strcmp(val, "1") == 0 || strcmp(val, "true") == 0) {
             auto_en = true;
         } else {
-            serial_log("CFG", "ERR=bad_format use=config_antibolus,<auto|manual|1|0>");
+            serial_log("CFG", "err=format cmd=config_antibolus");
             return dispatch_result(false, "bad_format", src, CMD_ACTION_LOWLEVEL);
         }
         config_set_antibolus_mode(auto_en);
@@ -333,12 +336,13 @@ CmdDispatchResult_t cmd_dispatch_string(const char *str, CmdSource_t src, int32_
         return dispatch_result(true, "ok", src, CMD_ACTION_LOWLEVEL);
     }
     if (strncmp(str, "config_info", 11) == 0) {
-        serial_log("CFG", "ssid=\"%s\" ip=%s port=%u profiles=%d/%d syr=%.2fV occ=%.2fV rel=%.2fV antibolus=%s",
-               g_sys_config.wifi_ssid,
-               g_sys_config.mqtt_ip,
-               g_sys_config.mqtt_port,
+        serial_log("CFG", "prof=%d/%d ssid='%s' ip=%s:%d",
                g_sys_config.wifi_profile_count,
                MAX_WIFI_PROFILES,
+               g_sys_config.wifi_ssid,
+               g_sys_config.mqtt_ip,
+               g_sys_config.mqtt_port);
+        serial_log("CFG", "syr=%.2f occ=%.2f rel=%.2f abol=%s",
                g_sys_config.thresh_syringe_contact_v,
                g_sys_config.thresh_occlusion_v,
                g_sys_config.thresh_occ_release_v,
@@ -350,7 +354,7 @@ CmdDispatchResult_t cmd_dispatch_string(const char *str, CmdSource_t src, int32_
     // Network commands
     // ------------------------------------------------------------------
     if (strncmp(str, "reconnect", 9) == 0) {
-        serial_log("NET", "reconnect wifi=1 mqtt=1");
+        serial_log("NET", "wifi=RECONNECT");
         cyw43_arch_lwip_begin();
         cyw43_wifi_leave(&cyw43_state, CYW43_ITF_STA);
         cyw43_arch_lwip_end();
@@ -359,7 +363,6 @@ CmdDispatchResult_t cmd_dispatch_string(const char *str, CmdSource_t src, int32_
         return dispatch_result(true, "ok", src, CMD_ACTION_LOWLEVEL);
     }
     if (strncmp(str, "net_disable", 11) == 0) {
-        serial_log("NET", "wifi_disabled=1");
         config_set_wifi_enabled(false);
         mqtt_client_force_reconnect();
         cyw43_arch_disable_sta_mode();
@@ -367,7 +370,6 @@ CmdDispatchResult_t cmd_dispatch_string(const char *str, CmdSource_t src, int32_
         return dispatch_result(true, "ok", src, CMD_ACTION_LOWLEVEL);
     }
     if (strncmp(str, "net_enable", 10) == 0) {
-        serial_log("NET", "wifi_enabled=1");
         config_set_wifi_enabled(true);
         cyw43_arch_enable_sta_mode();
         wifi_manager_notify();
@@ -391,6 +393,6 @@ CmdDispatchResult_t cmd_dispatch_string(const char *str, CmdSource_t src, int32_
         }
     }
 
-    serial_log("CMD", "UNKNOWN cmd=\"%s\"", str);
+    serial_log("CMD", "err=unknown cmd='%s'", str);
     return dispatch_result(false, "unknown_cmd", src, CMD_ACTION_LOWLEVEL);
 }
