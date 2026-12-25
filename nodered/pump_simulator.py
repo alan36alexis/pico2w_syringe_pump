@@ -15,7 +15,7 @@ moderno multi-rate (EDA):
   - bj/{device_id}/cmd/ack            (QoS 1, ACK {"cid":N,"result":"accepted"|"rejected"})
 
 Fuentes de verdad portadas:
-  - headers/fsm_states.h     → Core1State_t (21 estados FSM de Core 1)
+  - headers/fsm_states.h     → Core1State_t (22 estados FSM de Core 1)
   - src/mqtt_consumer.c      → Esquemas JSON multi-rate y eventos
   - src/cmd_dispatcher.c     → Pipeline de comandos agnóstico
   - headers/system_config.h  → Constantes clínicas y umbrales de oclusión
@@ -26,7 +26,7 @@ Uso rápido:
 
 Comandos vía MQTT (tópico: bj/{device_id}/cmd):
     {"cid": 1, "cmd": "fsm_home,1500"}
-    {"cid": 2, "cmd": "fsm_dispense,30000,500"}
+    {"cid": 2, "cmd": "fsm_dispense,30000,500"}          (hasta 5 tramos: um,um/s,um,um/s,...)
     {"cid": 3, "cmd": "stop"}
     {"cid": 4, "cmd": "pump_select_syringe,14.43,10"}   (aún no está en el firmware)
 
@@ -73,7 +73,12 @@ OCC_THRESHOLDS = [225.0, 475.0, 725.0, 975.0]
 
 PURGE_FLOW_RATE_MLH = 1000.0
 PURGE_VOLUME_ML = 1.0
-KVO_FLOW_RATE_MLH = 1.0
+KVO_RATE_ML_H = (0.1, 5.0)        # Rango de config_kvo y fsm_kvo
+
+# Límites de fsm_dispense, iguales a los del firmware
+DISPENSE_MAX_SEGMENTS = 5
+DISPENSE_MIN_SEGMENT_UM = 10.0
+DISPENSE_MIN_SEGMENT_S = 0.05
 
 # Actuador lineal: recorrido entre finales de carrera y resolución del encoder
 TRAVEL_MM = 84.0
@@ -119,6 +124,7 @@ class Core1State(IntEnum):
     ST_CALIB_SEEK_END      = 18
     ST_BRAKING_LSW_START   = 19
     ST_BRAKING_LSW_END     = 20
+    ST_KVO                 = 21
 
 CORE1_STATE_NAMES = {
     Core1State.ST_UNHOMED:             "ST_UNHOMED",
@@ -142,7 +148,10 @@ CORE1_STATE_NAMES = {
     Core1State.ST_CALIB_SEEK_END:      "ST_CALIB_SEEK_END",
     Core1State.ST_BRAKING_LSW_START:   "ST_BRAKING_LSW_START",
     Core1State.ST_BRAKING_LSW_END:     "ST_BRAKING_LSW_END",
+    Core1State.ST_KVO:                 "ST_KVO",
 }
+
+INFUSING = (Core1State.ST_DISPENSING, Core1State.ST_KVO)
 
 # ---------------------------------------------------------------------------
 # Estructuras de datos
@@ -167,7 +176,10 @@ class PumpContext:
     target_volume_ml:         float      = 0.0
     infused_volume_ml:        float      = 0.0
     current_rate_ml_h:        float      = 0.0
-    target_rate_ml_h:         float      = 0.0
+    segments:                 list       = field(default_factory=list)  # Tramos pendientes: (volumen final, mL/h)
+    kvo_enabled:              bool       = False  # Seguir en KVO al terminar la dosis
+    kvo_rate_ml_h:            float      = 1.0
+    kvo_run_ml_h:             float      = 0.0    # Caudal del KVO en curso; 0 si no hay
     current_pressure_mmhg:    float      = 10.0
     current_pressure_psi:     float      = 0.193
     occlusion_threshold_mmhg: float      = OCC_THRESHOLDS[3]
@@ -294,16 +306,51 @@ class SyringePumpSimulator:
         if self._ctx.encoder_zero_mm == 0.0:
             self._ctx.contact_mm = self._ctx.position_mm
 
-    def _start_dispense(self, volume_ml: float, rate_ml_h: float):
+    def _start_dispense(self, segments: list):
+        """segments: [(mL, mL/h), ...]. Cada tramo termina en su volumen acumulado."""
         ctx = self._ctx
         if ctx.contact_mm is None:
             self._engage()
-        ctx.target_volume_ml = min(ctx.infused_volume_ml + volume_ml, self._loaded_ml)
-        ctx.current_rate_ml_h = rate_ml_h
-        self._set_fsm_state(Core1State.ST_DISPENSING)
+        self._cancel_infusion()
+        end_ml = ctx.infused_volume_ml
+        for volume_ml, rate_ml_h in segments:
+            end_ml = min(end_ml + volume_ml, self._loaded_ml)
+            ctx.segments.append((end_ml, rate_ml_h))
+        ctx.target_volume_ml = end_ml
+        self._run_infusion()
+
+    def _start_kvo(self, rate_ml_h: float):
+        ctx = self._ctx
+        if ctx.contact_mm is None:
+            self._engage()
+        self._cancel_infusion()
+        ctx.kvo_run_ml_h = rate_ml_h
+        self._run_infusion()
+
+    def _run_infusion(self):
+        """Pone en marcha lo pendiente: el KVO en curso, el próximo tramo, o el fin de la dosis."""
+        ctx = self._ctx
+        if ctx.kvo_run_ml_h > 0:
+            ctx.current_rate_ml_h = ctx.kvo_run_ml_h
+            self._set_fsm_state(Core1State.ST_KVO)
+        elif ctx.segments:
+            ctx.current_rate_ml_h = ctx.segments[0][1]
+            self._set_fsm_state(Core1State.ST_DISPENSING)
+        elif ctx.kvo_enabled:
+            self._start_kvo(ctx.kvo_rate_ml_h)
+        else:
+            ctx.current_rate_ml_h = ctx.speed_ums = 0.0
+            self._set_fsm_state(Core1State.ST_DISPENSE_COMPLETED)
+
+    def _cancel_infusion(self):
+        """Borra los tramos pendientes y el KVO en curso. La configuración de KVO se conserva."""
+        ctx = self._ctx
+        ctx.segments = []
+        ctx.kvo_run_ml_h = ctx.current_rate_ml_h = ctx.speed_ums = 0.0
 
     def _start_move(self, state: Core1State, duration_s: float, next_state: Core1State):
         self._ctx.contact_mm = None
+        self._cancel_infusion()
         self._set_fsm_state(state)
         self._state_timer = duration_s
         self._pending_fsm_transition = next_state
@@ -325,6 +372,18 @@ class SyringePumpSimulator:
     def _ml_h_to_um_s(self, rate_ml_h: float) -> float:
         mm_h = self._ml_to_mm(rate_ml_h)
         return (mm_h / 3600.0) * 1000.0
+
+    def _um_s_to_ml_h(self, vel_ums: float) -> float:
+        return vel_ums * 3600.0 * self._syringe_area_mm2 / 1e6
+
+    @staticmethod
+    def _floats(text: str) -> list:
+        """Números separados por comas. Vacío si alguno no es válido."""
+        try:
+            v = [float(x) for x in text.split(",")]
+        except ValueError:
+            return []
+        return v if all(map(math.isfinite, v)) else []
 
     def pop_events(self) -> list:
         with self._lock:
@@ -363,11 +422,11 @@ class SyringePumpSimulator:
             alm.occlusion = False
 
         # 2. Fin de infusión
-        if ctx.target_volume_ml > 0.0 and ctx.infused_volume_ml >= ctx.target_volume_ml:
-            if ctx.fsm_state == Core1State.ST_DISPENSING:
-                self._set_fsm_state(Core1State.ST_DISPENSE_COMPLETED)
-                ctx.current_rate_ml_h = 0.0
-                ctx.speed_ums = 0.0
+        if ctx.fsm_state == Core1State.ST_DISPENSING and ctx.infused_volume_ml >= ctx.segments[0][0]:
+            ctx.segments.pop(0)
+            finished = not ctx.segments
+            self._run_infusion()
+            if finished:
                 self._event_queue.append({"type": "info", "msg": "dispense_finished"})
                 log.info(f"[{self.device_id}] Infusión objetivo completada")
 
@@ -375,9 +434,8 @@ class SyringePumpSimulator:
         if ctx.infused_volume_ml >= self._loaded_ml:
             if not alm.syringe_empty:
                 alm.syringe_empty = True
+                self._cancel_infusion()
                 self._set_fsm_state(Core1State.ST_END_OF_TRAVEL)
-                ctx.current_rate_ml_h = 0.0
-                ctx.speed_ums = 0.0
                 self._event_queue.append({"type": "alarm", "code": "eot", "level": 3})
                 log.warning(f"[{self.device_id}] ALARMA FIN DE RECORRIDO / JERINGA VACÍA")
 
@@ -421,17 +479,20 @@ class SyringePumpSimulator:
                 delta_s, ctx.current_rate_ml_h, ctx.occlusion_threshold_mmhg
             )
 
-            # Integración de volumen y cinemática en estado DISPENSING
-            if ctx.fsm_state == Core1State.ST_DISPENSING:
+            # Integración de volumen y cinemática mientras infunde
+            if ctx.fsm_state in INFUSING:
                 ctx.elapsed_time_s += delta_s
                 rate_ml_s = ctx.current_rate_ml_h / 3600.0
                 delta_ml  = rate_ml_s * delta_s
-                ctx.infused_volume_ml = min(ctx.infused_volume_ml + delta_ml, self._loaded_ml)
+                limit_ml = ctx.segments[0][0] if ctx.segments else self._loaded_ml
+                ctx.infused_volume_ml = min(ctx.infused_volume_ml + delta_ml, limit_ml)
 
                 self._move_to(self._plunger_mm())
                 ctx.speed_ums = self._ml_h_to_um_s(ctx.current_rate_ml_h)
 
-                if ctx.target_volume_ml > 0:
+                if ctx.fsm_state == Core1State.ST_KVO:
+                    ctx.progress_pct = 100.0
+                elif ctx.target_volume_ml > 0:
                     ctx.progress_pct = min(100.0, (ctx.infused_volume_ml / ctx.target_volume_ml) * 100.0)
                 else:
                     ctx.progress_pct = 0.0
@@ -476,7 +537,8 @@ class SyringePumpSimulator:
                 f'"position_mm":{ctx.position_mm:.2f},'
                 f'"speed_ums":{ctx.speed_ums:.1f},'
                 f'"progress_pct":{ctx.progress_pct:.1f},'
-                f'"power_mode":"{mode}","charging":{charging},"battery_pct":{pct}}}'
+                f'"power_mode":"{mode}","charging":{charging},"battery_pct":{pct},'
+                f'"kvo_en":{int(ctx.kvo_enabled)},"kvo_ml_h":{ctx.kvo_rate_ml_h:.1f}}}'
             )
 
     def get_diag_json(self) -> str:
@@ -544,7 +606,7 @@ class SyringePumpSimulator:
 
             # 3. Motor PAP (TMC2209)
             is_moving = ctx.fsm_state in (
-                Core1State.ST_DISPENSING, Core1State.ST_HOMING,
+                *INFUSING, Core1State.ST_HOMING,
                 Core1State.ST_SEARCHING_SYRINGE, Core1State.ST_OCCLUSION_RELEASE,
                 Core1State.ST_SEARCHING_EOT, Core1State.ST_CALIB_SEEK_START,
                 Core1State.ST_CALIB_SEEK_END
@@ -568,7 +630,7 @@ class SyringePumpSimulator:
                 sg = random.randint(18, 48)
             elif ctx.current_pressure_mmhg >= (ctx.occlusion_threshold_mmhg * 0.8):
                 sg = random.randint(65, 115)
-            elif ctx.fsm_state == Core1State.ST_DISPENSING:
+            elif ctx.fsm_state in INFUSING:
                 sg = int(max(75, 420 - (p_ratio * 240) + random.gauss(0, 8)))
             else:
                 sg = int(max(90, 390 + random.gauss(0, 12)))
@@ -612,8 +674,7 @@ class SyringePumpSimulator:
 
             # STOP inmediato o suave
             if cmd.lower() in ("stop", "stop_imm"):
-                ctx.current_rate_ml_h = 0.0
-                ctx.speed_ums = 0.0
+                self._cancel_infusion()
                 self._pending_fsm_transition = None
                 self._set_fsm_state(Core1State.ST_READY_AT_HOME)
                 return ("accepted", None)
@@ -628,23 +689,47 @@ class SyringePumpSimulator:
                 self._start_move(Core1State.ST_SEARCHING_SYRINGE, 1.2, Core1State.ST_SYRINGE_ENGAGED)
                 return ("accepted", None)
 
-            # FSM DISPENSE (fsm_dispense,TARGET_UM,VELOCITY_UMS)
+            # FSM DISPENSE: fsm_dispense,<um_1>,<um/s_1>[,...,<um_5>,<um/s_5>]
             if cmd.startswith("fsm_dispense,"):
-                parts = cmd[13:].split(",")
-                if len(parts) == 2:
-                    try:
-                        target_um = float(parts[0])
-                        vel_ums   = float(parts[1])
-                        if self._syringe_area_mm2 > 0:
-                            target_ml = (target_um / 1000.0) * self._syringe_area_mm2 / 1000.0
-                            rate_ml_h = vel_ums * 3600.0 * self._syringe_area_mm2 / 1e6
-                            ctx.target_rate_ml_h  = rate_ml_h
-                            ctx.session_id += 1
-                            self._start_dispense(target_ml, rate_ml_h)
-                            return ("accepted", None)
-                    except ValueError:
-                        pass
-                return ("rejected", "bad_format")
+                v = self._floats(cmd[13:])
+                plan = list(zip(v[::2], v[1::2]))
+                if not v or len(v) % 2 or len(plan) > DISPENSE_MAX_SEGMENTS or any(
+                        ums <= 0 or um < DISPENSE_MIN_SEGMENT_UM or um / ums < DISPENSE_MIN_SEGMENT_S
+                        for um, ums in plan):
+                    return ("rejected", "bad_format")
+                if ctx.fsm_state not in (Core1State.ST_SYRINGE_ENGAGED, Core1State.ST_SET_NEW_DISPENSE,
+                                         Core1State.ST_KVO):
+                    return ("rejected", "invalid_state")
+                if sum(um for um, _ in plan) > (TRAVEL_MM - ctx.position_mm) * 1000.0 + 1e-6:
+                    return ("rejected", "exceeds_travel")
+                ctx.session_id += 1
+                self._start_dispense([(um * self._syringe_area_mm2 / 1e6, self._um_s_to_ml_h(ums))
+                                      for um, ums in plan])
+                return ("accepted", None)
+
+            # FSM KVO: fsm_kvo[,<um/s>]. Sin velocidad usa el caudal de config_kvo
+            if cmd == "fsm_kvo" or cmd.startswith("fsm_kvo,"):
+                rate = ctx.kvo_rate_ml_h
+                if cmd != "fsm_kvo":
+                    v = self._floats(cmd[8:])
+                    rate = self._um_s_to_ml_h(v[0]) if len(v) == 1 else 0.0
+                    if not KVO_RATE_ML_H[0] * 0.99 <= rate <= KVO_RATE_ML_H[1] * 1.01:
+                        return ("rejected", "bad_format")
+                if ctx.fsm_state not in (Core1State.ST_SYRINGE_ENGAGED, Core1State.ST_DISPENSE_COMPLETED,
+                                         Core1State.ST_SET_NEW_DISPENSE, Core1State.ST_KVO):
+                    return ("rejected", "invalid_state")
+                self._start_kvo(rate)
+                return ("accepted", None)
+
+            # KVO al terminar la dosis: config_kvo,<0|1>[,<mL/h>]
+            if cmd.startswith("config_kvo,"):
+                v = self._floats(cmd[11:])
+                rate = round(v[1], 1) if len(v) == 2 else ctx.kvo_rate_ml_h
+                if len(v) not in (1, 2) or v[0] not in (0.0, 1.0) or not (
+                        KVO_RATE_ML_H[0] <= rate <= KVO_RATE_ML_H[1]):
+                    return ("rejected", "bad_format")
+                ctx.kvo_enabled, ctx.kvo_rate_ml_h = v[0] == 1.0, rate
+                return ("accepted", None)
 
             # FSM SEARCH EOT
             if cmd == "fsm_search_eot":
@@ -655,7 +740,7 @@ class SyringePumpSimulator:
             if cmd == "fsm_reset":
                 ctx.infused_volume_ml = 0.0
                 ctx.target_volume_ml  = 0.0
-                ctx.current_rate_ml_h = 0.0
+                self._cancel_infusion()
                 ctx.elapsed_time_s    = 0.0
                 ctx.encoder_zero_mm   = 0.0
                 ctx.contact_mm        = None
@@ -667,14 +752,20 @@ class SyringePumpSimulator:
                 self._set_fsm_state(Core1State.ST_READY_AT_HOME)
                 return ("accepted", None)
 
-            # FSM CONTINUE / RESUME
-            if cmd in ("fsm_cont", "fsm_resume"):
-                if ctx.fsm_state in (Core1State.ST_OCCLUSION_PAUSED, Core1State.ST_SET_NEW_DISPENSE):
-                    if ctx.current_rate_ml_h <= 0:
-                        ctx.current_rate_ml_h = ctx.target_rate_ml_h if ctx.target_rate_ml_h > 0 else 50.0
-                    self._set_fsm_state(Core1State.ST_DISPENSING)
-                    return ("accepted", None)
-                return ("rejected", "invalid_state")
+            # FSM CONTINUE: espera una dosis nueva
+            if cmd == "fsm_cont":
+                if ctx.fsm_state != Core1State.ST_DISPENSE_COMPLETED:
+                    return ("rejected", "invalid_state")
+                self._set_fsm_state(Core1State.ST_SET_NEW_DISPENSE)
+                return ("accepted", None)
+
+            # FSM RESUME: sigue con el tramo o el KVO que interrumpió la oclusión
+            if cmd == "fsm_resume":
+                if ctx.fsm_state != Core1State.ST_OCCLUSION_PAUSED:
+                    return ("rejected", "invalid_state")
+                ctx.alarms.occlusion = False
+                self._run_infusion()
+                return ("accepted", None)
 
             # FSM OCCLUSION RELEASE
             if cmd == "fsm_occ_rel":
@@ -720,8 +811,7 @@ class SyringePumpSimulator:
                         target_um = float(parts[0])
                         vel_ums   = float(parts[1])
                         target_ml = (target_um / 1000.0) * self._syringe_area_mm2 / 1000.0
-                        rate_ml_h = vel_ums * 3600.0 * self._syringe_area_mm2 / 1e6
-                        self._start_dispense(target_ml, rate_ml_h)
+                        self._start_dispense([(target_ml, self._um_s_to_ml_h(vel_ums))])
                         return ("accepted", None)
                     except ValueError:
                         pass
@@ -751,8 +841,9 @@ class SyringePumpSimulator:
         elif cmd == "fault_bubble":
             with self._lock:
                 self._ctx.alarms.bubble_in_line = True
+                self._pending_fsm_transition = None
+                self._cancel_infusion()
                 self._set_fsm_state(Core1State.ST_FAULT)
-                self._ctx.current_rate_ml_h = 0.0
                 self._event_queue.append({"type": "alarm", "code": "bub", "level": 2})
             log.warning(f"[{self.device_id}] SIM: Alarma de burbuja inyectada")
 
@@ -838,9 +929,8 @@ class SyringePumpSimulator:
                 rate_ml_h = float(parts[0])
                 target_ml = float(parts[1])
                 with self._lock:
-                    self._ctx.target_rate_ml_h  = rate_ml_h
                     self._ctx.session_id += 1
-                    self._start_dispense(target_ml, rate_ml_h)
+                    self._start_dispense([(target_ml, rate_ml_h)])
                 log.info(f"[{self.device_id}] SIM: Infundiendo {rate_ml_h:.1f} mL/h hasta {target_ml:.1f} mL")
 
         elif cmd.startswith("bolus,"):
@@ -848,12 +938,12 @@ class SyringePumpSimulator:
             if len(parts) == 2:
                 vol_ml, rate_ml_h = float(parts[0]), float(parts[1])
                 with self._lock:
-                    self._start_dispense(vol_ml, rate_ml_h)
+                    self._start_dispense([(vol_ml, rate_ml_h)])
                 log.info(f"[{self.device_id}] SIM: Bolo {vol_ml:.1f} mL @ {rate_ml_h:.1f} mL/h")
 
         elif cmd == "purge":
             with self._lock:
-                self._start_dispense(PURGE_VOLUME_ML, PURGE_FLOW_RATE_MLH)
+                self._start_dispense([(PURGE_VOLUME_ML, PURGE_FLOW_RATE_MLH)])
             log.info(f"[{self.device_id}] SIM: Purga")
 
         else:

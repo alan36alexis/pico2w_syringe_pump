@@ -89,7 +89,8 @@ elemento por línea.
   cada ciclo y taparía la detección de atasco y de plazo vencido.
 - Umbrales, distancias y velocidades fuera de rango, o más de una orden al motor en una action.
 - Lanzar un movimiento, o dejar el motor en marcha, hacia un estado que no atiende `iEV_TARGET_REACHED`.
-- Seguir una dosis sin la condición `guard_resume_has_remaining`: con el resto en negativo el motor retrocede.
+- Seguir una dosis, pasar al tramo siguiente o entrar en KVO sin su condición (`NEEDS_GUARD` de `fsm_gen.py`).
+- Infundir (`ST_DISPENSING`, `ST_KVO`) sin atender la oclusión.
 - Filas que nunca se ejecutarían, estados sin salida, nombres inexistentes, ids repetidos o renumerados.
 - Borrar un estado o evento que el código C todavía usa.
 

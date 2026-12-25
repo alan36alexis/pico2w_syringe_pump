@@ -8,8 +8,8 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-25)
 [ ] La pausa desde la TFT no funciona: 'ui_actions.c' envía "pause", que
     'cmd_dispatcher' no reconoce; el motor sigue dispensando.
 [ ] La burbuja no detiene el motor (ver sección 3).
-[ ] No se emiten 'EV_APP_SESSION_*' (telemetry/session en 0), ni las alarmas
-    'EV_ALARM_OCCLUSION' / 'EV_ALARM_EOT'.
+[ ] No se emiten 'EV_APP_SESSION_*' (telemetry/session en 0), ni la alarma
+    'EV_ALARM_OCCLUSION'.
 [ ] 'ui_state.c' llama a 'cmd_gate_update_fsm_state()' (solo debe el broker).
 [ ] 'EV_ACT_SYRINGE_DET' no tiene emisor: no hay detección de jeringa.
 [ ] Credenciales Wi-Fi de fábrica versionadas en 'headers/mqtt_client.h'.
@@ -19,8 +19,8 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-25)
     La dosis difiere 1,7 %. Unificar en una sola tabla.
 [ ] La TFT acepta dosis que no entran en el recorrido de 84 mm (visto el 2026-12-24):
     solo compara el volumen con la capacidad de la jeringa (60 mL son 108 mm) y admite
-    hasta 105 mm en modo manual. El carro llegaría a LSW_END sin completar la dosis.
-    Validar contra el recorrido restante.
+    hasta 105 mm en modo manual. Desde el 2026-12-25 'cmd_gate' las rechaza
+    ('exceeds_travel') y el motor no arranca; falta avisarlo en la pantalla.
 [ ] Verificar en el equipo que la jeringa quede vacía justo en LSW_END: el volumen
     restante del dashboard lo supone (MQTT_CONTRACT.md, sección 2.2).
 [ ] Log serie: impresiones fuera del formato '@s.d TAG : k=v' (visto el 2026-12-25):
@@ -30,9 +30,9 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-25)
 [ ] 'log_en' / 'log_dis' no se guardan (visto el 2026-12-25): 'g_log_filter' vive solo en
     RAM y no está en 'SystemConfig_t', así que ni 'config_save' lo conserva.
     Propuesta, postergada por decisión del usuario:
-    - Guardarlos en '_reserved[2]' de 'SystemConfig_t' como diferencia contra los valores por
-      defecto. El tamaño y el magic no cambian: se conservan redes y calibración, y los
-      equipos ya programados (bytes en 0) arrancan con los valores por defecto.
+    - Los 2 bytes libres de 'SystemConfig_t' que se iban a usar ahora son de KVO
+      ('kvo_enabled', 'kvo_rate_dml_h') y no quedan otros. Alternativa: un registro aparte con
+      magic propio en el mismo sector, como 'ShutdownRecord_t', para conservar redes y calibración.
     - Escribir solo con 'config_save', no en cada 'log_en': cuida la flash y evita el
       rechazo por motor en marcha.
     - Son 17 filtros para 16 bits: 'TST' compartiría el de 'DBG'.
@@ -56,14 +56,9 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-25)
       movimiento se pierde, aunque 'cmd_gate' ya respondió OK.
     - Si el TMC2209 deja de responder por UART en marcha, 'tmc2209_read_register()' devuelve 0:
       se lee como "sin fallas". Falta detectar la pérdida de comunicación.
-    - ST_SET_NEW_DISPENSE sin salida normal: 'cmd_gate' rechaza 'fsm_dispense' ahí y la tabla
-      no atiende 'fsm_reset'. Solo se sale con STOP o un movimiento de banco.
     - 'cmd_gate' acepta y responde OK a comandos que la tabla ignora: 'fsm_search_eot' en
-      SYRINGE_ENGAGED, 'fsm_cont' en SET_NEW_DISPENSE y 'fsm_reset' en varios estados.
+      SYRINGE_ENGAGED y 'fsm_reset' en varios estados.
     - De ST_FAULT se sale sin 'fsm_reset': con STOP o con comandos de banco, que mueven el motor.
-    - 'nsteps' contra un final de carrera no frena: 'tmc2209_abort_profile_dma()' solo actúa
-      sobre perfiles DMA. El motor empuja contra el tope hasta agotar los pasos o hasta
-      'BRAKE_DEADLINE_MS' (3 s), que lo lleva a ST_FAULT.
     - Salida de los switches a 2000 Hz: usa los micropasos del movimiento anterior. Son
       ~47 um/s con 1/16, pero ~372 um/s tras un homing (1/2). 'system_config.h' supone ~50.
     - Alivio de oclusión: 'ADC_THRESH_OCC_RELEASE_V_DEFAULT' (0,3 V) es igual al umbral de
@@ -72,8 +67,7 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-25)
     - 'config_set_adc_thresholds()' acepta cualquier valor positivo: con más de 3,3 V la
       oclusión no se detecta nunca. Tampoco exige alivio < oclusión.
     - LSW_END durante ST_DISPENSING: frena, retrocede hasta soltar el switch y queda en
-      ST_END_OF_TRAVEL con la dosis incompleta. No sale alarma (falta emitir 'EV_ALARM_EOT'),
-      no se informa lo que faltó y no se puede reanudar. Lo mismo desde OCCLUSION_STOPPING,
+      ST_END_OF_TRAVEL con la dosis incompleta. Sale la alarma 'EV_ALARM_EOT', pero no se informa lo que faltó y no se puede reanudar. Lo mismo desde OCCLUSION_STOPPING,
       donde además se pierde el alivio de presión.
     - 'fsm_default_policy()' devuelve siempre POL_IGNORE y POL_ILLEGAL no lleva a ST_FAULT:
       una transición ilegal se ignora y 'err=illegal' nunca se imprime. La auditoría
@@ -99,7 +93,6 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-25)
         velocidad y volumen controlados, acumulando en la sesión activa.
       * 'pump_purge': purga segura del set de infusión previa a conexión
         con el paciente (caudal de purga controlado).
-      * 'pump_kvo': activación de Keep-Vein-Open a tasa mínima (1.0 mL/h).
       * 'pump_pause' / 'pump_stop': detención clínica preservando el
         volumen infundido acumulado y el VTBI remanente.
       * 'pump_resume': reanudación de infusión tras pausa u oclusión.
@@ -123,12 +116,18 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-25)
     - Agregarlo en 'tools/fsm_gen/fsm.json', con los tests de la FSM actualizados.
     - Resuelve la pausa desde la TFT (sección 0) y 'pump_pause' / 'pump_resume'.
 
-[ ] KVO configurable y previo a infusión
-    - Hoy: 'Pump_Mode_KVO()' solo se activa automáticamente al terminar
-      la infusión con tasa fija (1.0 mL/h).
-    - Falta: permitir activar KVO de forma manual/previa a la infusión,
-      admitir parámetros de tasa configurables (0.1 a 5.0 mL/h), y
-      reflejarlo con un estado explícito en la FSM de Core 1.
+[ ] KVO y dosis en tramos: lo que falta (hecho el 2026-12-25, ver sección 6)
+    - Validar en el equipo: caudal real del KVO (con 1 mL/h y 20 mL son ~1 um/s), el corte
+      de pulsos bajo 'BRAKE_RAMP_MIN_VELOCITY_UMS' (20 um/s) y que el encoder no marque atasco.
+    - Jeringa: 'config_kvo' va en mL/h y se convierte con la jeringa elegida en la TFT, o la de
+      20 mL del arranque. Sin 'pump_select_syringe', con otra jeringa y sin TFT el caudal es otro.
+    - Tras una oclusión en KVO, al reanudar recorre el retroceso anti-bolo a la velocidad de KVO:
+      tarda minutos en volver a infundir. Decidir si ese tramo va más rápido.
+    - El plazo máximo de un movimiento es de unos 24 días ('DEADLINE_MAX_NOMINAL_MS'): un KVO de
+      menos de ~0,2 um/s (jeringas grandes a 0,1 mL/h) termina en ST_FAULT antes del final.
+    - 'config_kvo' desde la TFT, y aviso sonoro al entrar en KVO.
+    - 'fsm_enc_reset' a mitad de recorrido pone la posición en 0, y 'cmd_gate' calcula de más el
+      recorrido que queda. Si la dosis no entra, la corta el final de carrera con alarma.
 
 [ ] Sesiones por usuario y trazabilidad clínica
     - Historial de tratamientos: paciente, drogas administradas, jeringas
@@ -430,6 +429,13 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-25)
     - Transición 'ST_OCCLUSION_STOPPING' -> 'ST_OCCLUSION_RELEASE' ->
       'ST_OCCLUSION_PAUSED' -> reanudación controlada con 'fsm_resume'.
     - Retroceso anti-bolus configurable ('config_antibolus,auto|manual').
+[x] Dosis en tramos y KVO (2026-12-25; probado en simulación, falta en el equipo):
+    - 'fsm_dispense' con 1 a 5 tramos, validados enteros antes de mover ('dispense_plan.h').
+    - Estado ST_KVO: manual con 'fsm_kvo', o al terminar la dosis con 'config_kvo' (de fábrica no).
+    - STOP, 'fsm_reset', una falla o un final de carrera borran lo pendiente.
+    - Alarma 'eot' si se llega al final infundiendo, y salida normal de ST_SET_NEW_DISPENSE.
+    - Corregido de paso: 'fsm_enc_reset' durante una dosis la repetía; el freno a baja velocidad
+      tardaba hasta minutos; 'nsteps' no se detenía contra un final de carrera.
 [x] Mitigación de Desbordamiento de Stack (HardFault ARMv8-M Cortex-M33):
     - Reubicación de estructuras de escaneo a '.bss' y ampliación de stack
       en 'task_cli'.

@@ -76,7 +76,7 @@ static void beep(int count, uint32_t on_ms) {
 // Agregar ST_PAUSED (con sesión abierta) cuando exista en la FSM.
 static bool state_is_infusion(Core1State_t st) {
     return st == ST_DISPENSING || st == ST_OCCLUSION_STOPPING ||
-           st == ST_OCCLUSION_RELEASE || st == ST_OCCLUSION_PAUSED;
+           st == ST_OCCLUSION_RELEASE || st == ST_OCCLUSION_PAUSED || st == ST_KVO;
 }
 
 static void emit_battery_alarm(uint8_t severity) {

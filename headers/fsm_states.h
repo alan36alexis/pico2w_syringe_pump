@@ -25,7 +25,8 @@ typedef enum {
     ST_CALIB_SEEK_END      = 18, /* Calibración: va al fin */
     ST_BRAKING_LSW_START   = 19, /* Frena sobre el inicio */
     ST_BRAKING_LSW_END     = 20, /* Frena sobre el fin */
-    ST_COUNT               = 21 /* centinela: último id + 1 */
+    ST_KVO                 = 21, /* Mantiene la vía abierta */
+    ST_COUNT               = 22 /* centinela: último id + 1 */
 } Core1State_t;
 
 /* EV_CMD_*: comandos de Core 0. iEV_*: eventos internos de Core 1. */
@@ -52,7 +53,8 @@ typedef enum {
     iEV_LSW_END_CONTINUE     = 19, /* Sin emisor ni transiciones */
     iEV_ENCODER_STALL        = 20, /* Layer 2: el encoder no acompaña al motor */
     iEV_TIMEOUT              = 21, /* Layer 3: venció el plazo del movimiento */
-    EV_COUNT                 = 22 /* centinela: último id + 1 */
+    EV_CMD_START_KVO         = 22, /* fsm_kvo */
+    EV_COUNT                 = 23 /* centinela: último id + 1 */
 } Core1Event_t;
 
 /* Inicializadores de tablas de nombres. Un id retirado queda en NULL. */
@@ -77,7 +79,8 @@ typedef enum {
     [ST_CALIB_SEEK_START] = "ST_CALIB_SEEK_START", \
     [ST_CALIB_SEEK_END] = "ST_CALIB_SEEK_END", \
     [ST_BRAKING_LSW_START] = "ST_BRAKING_LSW_START", \
-    [ST_BRAKING_LSW_END] = "ST_BRAKING_LSW_END" }
+    [ST_BRAKING_LSW_END] = "ST_BRAKING_LSW_END", \
+    [ST_KVO] = "ST_KVO" }
 
 #define FSM_EVENT_NAMES { \
     [EV_NONE] = "EV_NONE", \
@@ -101,6 +104,7 @@ typedef enum {
     [iEV_OCC_RELEASED] = "iEV_OCC_RELEASED", \
     [iEV_LSW_END_CONTINUE] = "iEV_LSW_END_CONTINUE", \
     [iEV_ENCODER_STALL] = "iEV_ENCODER_STALL", \
-    [iEV_TIMEOUT] = "iEV_TIMEOUT" }
+    [iEV_TIMEOUT] = "iEV_TIMEOUT", \
+    [EV_CMD_START_KVO] = "EV_CMD_START_KVO" }
 
 #endif /* FSM_STATES_H */

@@ -142,16 +142,21 @@ fsm_dispatch(ctx, state, event):
   `motor_is_moving`, payload del comando). Las actions **no acceden al hardware PIO
   directamente**: leen el ctx.
 - **Estados principales:** UNHOMED → HOMING → RELEASING_LSW_START → READY_AT_HOME →
-  SEARCHING_SYRINGE → SYRINGE_ENGAGED → DISPENSING → DISPENSE_COMPLETED; ramas de
+  SEARCHING_SYRINGE → SYRINGE_ENGAGED → DISPENSING → DISPENSE_COMPLETED o KVO; ramas de
   oclusión (OCCLUSION_STOPPING/RELEASE/PAUSED), calibración (CALIB_SEEK_START/END),
   frenado en LSW (BRAKING_LSW_START/END), SEARCHING_EOT/END_OF_TRAVEL, y ST_FAULT.
+- **Infusión (`dispense_plan.h`):** `FsmCtx_t.plan` guarda hasta 5 tramos y cada uno apunta a la posición acumulada, así el error no
+  se suma. Con `iEV_TARGET_REACHED` decide un guard: tramo siguiente, KVO (`kvo_enabled`) o fin. `fsm_clear_infusion()` borra
+  todo en STOP, reset, falla y final de carrera: ninguna salida anormal puede terminar en KVO.
+- **Freno:** `fsm_brake()` corta los pulsos sin rampa en `nsteps` o por debajo de `BRAKE_RAMP_MIN_VELOCITY_UMS`: el driver frena recién
+  al vaciar sus dos búferes, y a caudal de KVO eso tarda minutos.
 - **Capas de detección de falla (safety):**
   - *Layer 1* — completitud espacial: LSW físicos delimitan el recorrido.
   - *Layer 2* — el encoder no acompaña al motor (`encoder_watch.c`) → `iEV_ENCODER_STALL`. La ventana se mide en
     distancia (25 µm al arrancar, 5 µm en marcha) para que valga a cualquier caudal. Se arma desde el inicio del
     movimiento y exige avance real: con un solo canal la cuenta oscila y no cuenta como avance. La corrección de
     lazo cerrado emite el mismo evento si falta más de la mitad del recorrido: repetirlo duplicaría la dosis.
-  - *Layer 3* — deadline derivado: `deadline_ms = K × t_nominal + piso`; vencido → `iEV_TIMEOUT`.
+  - *Layer 3* — deadline derivado: `deadline_ms = K × t_nominal + piso` (con tope de `DEADLINE_MAX_NOMINAL_MS`); vencido → `iEV_TIMEOUT`.
   - **StallGuard del TMC2209 NO es mecanismo de seguridad** (poco confiable a baja
     velocidad); queda solo como telemetría diagnóstica opcional.
 - **Error del TMC2209** (`drv_err` / `uv_cp`): `core1_main.c` despacha `iEV_ENCODER_FAULT` apenas lee GSTAT → `ST_FAULT`, y
@@ -228,9 +233,9 @@ Core 0 ── CORE0_EMIT ──► g_core0_event_q (FreeRTOS, cap. 24) ───
 - **Emisión no-bloqueante siempre:** si la cola está llena, el evento se descarta en
   silencio (aceptable para logging; jamás bloquear al emisor).
 - `broker_side_effects()` en `event_broker.c` es el único lugar para efectos colaterales
-  de eventos (hoy: actualizar espejo FSM del cmd_gate, `Pump_UpdatePressure`, muestras para
+  de eventos (hoy: actualizar espejo FSM y posición del cmd_gate, `Pump_UpdatePressure`, muestras para
   `power_manager`, flag de calibración dirty).
-- **Huecos actuales:** nadie emite `EV_APP_SESSION_*`, `EV_ALARM_OCCLUSION`, `EV_ALARM_EOT`
+- **Huecos actuales:** nadie emite `EV_APP_SESSION_*`, `EV_ALARM_OCCLUSION`
   ni `EV_ACT_PRESSURE` (la presión sale de `EV_HW_CORE1_STATUS`).
 
 ---
@@ -253,10 +258,13 @@ TFT (ui_actions.c) ─────┘         │  parseo único + emite EV_APP_
 Reglas del pipeline:
 - `cmd_dispatch_string()` es el **único parser** de comandos string, para todas las
   interfaces. Retorna `{accepted, reason}` ("ok" | "invalid_state" | "bad_format" |
-  "unknown_cmd" | "queue_full") — el llamador arma su ACK (MQTT usa el `cid`).
+  "unknown_cmd" | "queue_full" | "exceeds_travel") — el llamador arma su ACK (MQTT usa el `cid`).
 - `cmd_gate_execute()` es el **único punto que encola acciones de bomba** hacia Core 1.
   Mantiene un espejo del estado FSM (`s_fsm_state`) actualizado **exclusivamente** por
   el broker al recibir `EV_APP_FSM_STATE`.
+- `cmd_gate_start_dispense()` valida la dosis entera (tramos y recorrido que queda) antes de encolarla y dice por qué la rechaza. La
+  posición la actualiza solo el broker, con `cmd_gate_update_position()`.
+- `config_kvo` no es una acción de bomba: `Pump_SetKvo()` la guarda y la manda a Core 1 en um/s; también al cambiar de jeringa.
 - **STOP / STOP_IMM nunca se validan contra el estado FSM** (invariante de seguridad);
   se chequean primero en el dispatcher (`stop_imm` antes que `stop` por el prefijo). Ambos encolan
   `CMD_STOP_IMMEDIATE`; `CMD_STOP_MOTOR` (con rampa) solo lo usa `Pump_Stop()`. En Core 1 los dos descartan los
@@ -414,9 +422,9 @@ de la FSM pasando.
 - **Defectos conocidos (verificados en código, sin corregir):**
   1. La pausa desde la TFT envía `pause`, que el dispatcher no reconoce: el motor sigue.
   2. La burbuja emite `EV_ALARM_BUBBLE` pero la FSM no la procesa: el motor no se detiene.
-  3. Sesión clínica y alarmas de oclusión/EOT no llegan al broker.
+  3. Sesión clínica y alarma de oclusión no llegan al broker.
   4. `ui_state.c` llama a `cmd_gate_update_fsm_state()` (viola la regla invariante 4).
-- **Sin validar en hardware:** la gestión de energía (`TODO_notes.txt`, sección 7).
+- **Sin validar en hardware:** la gestión de energía (`TODO_notes.txt`, sección 7), la dosis en tramos y el KVO.
 
 ---
 

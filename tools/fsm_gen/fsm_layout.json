@@ -21,7 +21,8 @@
     "ST_CALIB_SEEK_START": {"x": 345, "y": 315, "line": "cal"},
     "ST_CALIB_SEEK_END": {"x": 1005, "y": 315, "line": "cal"},
     "ST_BRAKING_LSW_START": {"x": 675, "y": 150, "line": "ref"},
-    "ST_BRAKING_LSW_END": {"x": 345, "y": 960, "line": "end", "stub": "bottom"}
+    "ST_BRAKING_LSW_END": {"x": 345, "y": 960, "line": "end", "stub": "bottom"},
+    "ST_KVO": {"x": 675, "y": 300, "line": "inf"}
   },
   "draw": {
     "ST_DISPENSE_COMPLETED + EV_CMD_HOME -> ST_HOMING": "text",

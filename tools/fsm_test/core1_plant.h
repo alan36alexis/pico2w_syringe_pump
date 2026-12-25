@@ -180,8 +180,11 @@ void tmc2209_set_direction(TMC2209_t *m, bool d) { m->direction = d; }
 bool tmc2209_is_moving(TMC2209_t *m) { (void)m; return P.moving; }
 void tmc2209_stop(TMC2209_t *m) { (void)m; P.moving = false; }
 void tmc2209_abort_profile_dma(TMC2209_t *m) {
-    (void)m;    /* igual que el driver: solo actúa sobre perfiles, no sobre nsteps */
-    if (P.moving && P.profile) P.left_um = fmin(P.left_um, P.v * P.v / (2 * PROFILE_ACCEL_UMS2));
+    /* igual que el driver: solo actúa sobre perfiles, no sobre nsteps */
+    if (!P.moving || !P.profile) return;
+    /* y antes termina los pasos que ya están en los dos buffers de DMA */
+    double queued = 2 * TMC2209_PING_PONG_BUFFER_STEPS * UM_PER_STEP / m->microsteps;
+    P.left_um = fmin(P.left_um, queued + P.v * P.v / (2 * PROFILE_ACCEL_UMS2));
 }
 void tmc2209_send_nsteps_at_freq(TMC2209_t *m, int n, float f) {
     if (n == 0 || f <= 0) { P.moving = false; return; }

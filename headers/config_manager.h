@@ -37,7 +37,8 @@ typedef struct {
     float thresh_occ_release_v;
     uint8_t auto_antibolus_enabled;     /* 1 = Automático (defecto), 0 = Manual */
     uint8_t wifi_profile_count;         /* Cantidad de perfiles válidos (0..MAX_WIFI_PROFILES) */
-    uint8_t _reserved[2];               /* Alineación a 4 bytes */
+    uint8_t kvo_enabled;                /* 1 = al terminar la dosis pasa a KVO, 0 = No (defecto) */
+    uint8_t kvo_rate_dml_h;             /* Caudal de KVO en décimas de mL/h (1..50) */
     WifiProfile_t wifi_profiles[MAX_WIFI_PROFILES];
     uint32_t crc;
 } SystemConfig_t;
@@ -93,6 +94,9 @@ void config_set_mqtt_port(uint16_t port);
 void config_set_wifi_enabled(bool enabled);
 void config_set_adc_thresholds(float v_syringe, float v_occ, float v_release);
 void config_set_antibolus_mode(bool auto_enabled);
+
+// Solo guarda los valores en g_sys_config. Para cambiar el KVO usar Pump_SetKvo().
+void config_store_kvo(bool enabled, uint8_t rate_dml_h);
 
 #ifdef __cplusplus
 }

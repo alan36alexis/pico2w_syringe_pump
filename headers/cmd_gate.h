@@ -41,6 +41,7 @@
 
 #include <stdbool.h>
 #include "core1_main.h"
+#include "dispense_plan.h"
 #include "syringe_pump_api.h"
 
 /**
@@ -50,7 +51,8 @@
 typedef enum {
     PUMP_ACTION_HOME = 0,
     PUMP_ACTION_SEARCH_SYRINGE,
-    PUMP_ACTION_START_DISPENSE,    /**< param1 = target_um, param2 = velocity_ums */
+    PUMP_ACTION_START_DISPENSE,    /**< param1 = target_um, param2 = velocity_ums.
+                                        Dosis en tramos: cmd_gate_start_dispense() */
     PUMP_ACTION_STOP,              /**< siempre válido, no valida estado */
     PUMP_ACTION_OCC_RELEASE,
     PUMP_ACTION_RESUME,
@@ -58,6 +60,7 @@ typedef enum {
     PUMP_ACTION_RESET,             /**< siempre válido, no valida estado */
     PUMP_ACTION_SEARCH_EOT,
     PUMP_ACTION_CALIBRATE,
+    PUMP_ACTION_START_KVO,         /**< param1 = velocity_ums, ya validada (> 0) */
 } PumpAction_t;
 
 /** Debe llamarse antes de iniciar el scheduler FreeRTOS. */
@@ -70,6 +73,19 @@ void cmd_gate_init(void);
  *         actual no lo permite.
  */
 bool cmd_gate_execute(PumpAction_t action, float param1, float param2);
+
+/**
+ * Valida y encola una dosis de uno o más tramos. Se acepta o se rechaza entera.
+ * @return "ok", "invalid_state", "bad_format" (tramo inválido), "exceeds_travel"
+ *         (no entra en el recorrido que queda) o "queue_full".
+ */
+const char *cmd_gate_start_dispense(const DispensePlan_t *plan);
+
+/**
+ * Actualiza la última posición conocida del carro.
+ * Llamar SOLO desde event_broker.c :: broker_side_effects().
+ */
+void cmd_gate_update_position(float position_mm);
 
 /**
  * Actualiza el espejo de estado FSM.

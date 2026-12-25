@@ -96,7 +96,18 @@
 // --- Clinical API Defaults ---
 #define PURGE_FLOW_RATE_MLH 1000.0f
 #define PURGE_VOLUME_ML 1.0f
-#define KVO_FLOW_RATE_MLH 1.0f
+// Caudal de KVO en décimas de mL/h, como se guarda en flash. Se cambia con config_kvo
+#define KVO_RATE_DEFAULT_DMLH 10
+#define KVO_RATE_MIN_DMLH 1
+#define KVO_RATE_MAX_DMLH 50
+
+// --- Dispense Plan ---
+// Un tramo más corto que la zona muerta del lazo cerrado no se puede controlar, y uno que
+// dura menos de unos pocos ciclos de Core 1 puede terminar sin que la FSM lo vea.
+#define DISPENSE_MIN_SEGMENT_UM CORRECTION_DEADBAND_UM
+#define DISPENSE_MIN_SEGMENT_S 0.05f
+// KVO no tiene dosis: avanza hasta que lo cortan un comando, una oclusión o LSW_END
+#define KVO_TRAVEL_UM 105000.0f
 
 // --- Hardware Pins ---
 #define MOTOR_STEP_PIN 3
@@ -212,12 +223,19 @@
 //   without emitting iEV_TARGET_REACHED or moving the encoder.
 #define DEADLINE_K 3u
 #define DEADLINE_FLOOR_MS 500u
+// 8 days x DEADLINE_K = 24 days: the clock comparison is signed and holds 24.8.
+// Only a KVO below ~0.2 um/s would last longer than this.
+#define DEADLINE_MAX_NOMINAL_MS 691200000.0f
 
 // Deadlines fijos para frenado/liberación de LSW (no hay par
 // distancia/velocidad del cual derivarlos). Frenar desde <=1500 um/s a
 // PROFILE_ACCEL_UMS2 toma <200 ms; la liberación a 2000 Hz (~50 um/s) puede
 // tardar decenas de segundos en salir de la histéresis del switch.
 #define BRAKE_DEADLINE_MS 3000u
+// El driver frena recién al vaciar los buffers de DMA (hasta 128 pasos). A caudal bajo eso
+// tarda segundos (3 s a 1 um/s, más de un minuto a 0,05 um/s) y vence BRAKE_DEADLINE_MS.
+// Por debajo de esta velocidad los pulsos se cortan directamente: no hay inercia que frenar.
+#define BRAKE_RAMP_MIN_VELOCITY_UMS 20.0f
 #define LSW_RELEASE_DEADLINE_MS 60000u
 
 // Dead-time entre el freno y el movimiento inverso de release sobre un LSW.

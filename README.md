@@ -129,12 +129,13 @@ Ambas interfaces convergen en el mismo parser (`cmd_dispatch_string`) y la misma
 | `stop` o `STOP` | Parada | Hoy es idéntica a `stop_imm` (parada inmediata, sin rampa). |
 | `fsm_home,<VEL>` | FSM: Inicio (Homing) | Inicia la secuencia de búsqueda del tope de inicio a la velocidad indicada (um/s). Ej: `fsm_home,1500.0` |
 | `fsm_search,<VEL>` | FSM: Buscar jeringa | Inicia la búsqueda del émbolo de la jeringa a la velocidad indicada (um/s). Ej: `fsm_search,1200.0` |
-| `fsm_dispense,<TARGET>,<VEL>` | FSM: Dosificar | Inicia la dosificación a una posición dada (um) y velocidad (um/s). Ej: `fsm_dispense,10000.0,450.0` |
+| `fsm_dispense,<UM_1>,<VEL_1>[,...,<UM_5>,<VEL_5>]` | FSM: Dosificar | Infunde de 1 a 5 tramos seguidos; cada uno es una distancia (um) y una velocidad (um/s). Se rechaza completa si un tramo tiene menos de 10 um o dura menos de 50 ms (`bad_format`), o si la suma no entra en el recorrido que queda (`exceeds_travel`). STOP borra todos los tramos. Ej: `fsm_dispense,10000,450,2000,50` |
+| `fsm_kvo[,<VEL>]` | FSM: Iniciar KVO | Mantiene la vía abierta hasta un STOP, una dosis nueva o el fin del recorrido. Sin velocidad usa el caudal de `config_kvo`; con ella (um/s), debe equivaler a 0,1–5 mL/h con la jeringa elegida. No se acepta durante una dosis. |
 | `fsm_search_eot` | FSM: Buscar Fin de Carrera | Busca el tope de fin de carrera (End Of Travel). |
 | `fsm_reset` | FSM: Reset | Detiene y resetea la máquina de estados a ST_UNHOMED. |
-| `fsm_cont` | FSM: Continuar | Continúa la dosificación previamente pausada. |
+| `fsm_cont` | FSM: Nueva dosis | Tras una dosis completa, deja la bomba a la espera de otro `fsm_dispense`. |
 | `fsm_occ_rel` | FSM: Liberar Oclusión | Retrocede el motor para liberar presión (solo desde `ST_OCCLUSION_STOPPING`). |
-| `fsm_resume` | FSM: Reanudar | Reanuda la operación después de resolver un evento. |
+| `fsm_resume` | FSM: Reanudar | Tras una oclusión, termina el tramo interrumpido y los que faltan, o vuelve al KVO. |
 | `fsm_calibrate[,<VEL_MOVE>[,<VEL_SEEK>]]` | FSM: Calibrar Encoder | Secuencia de ida y vuelta a los topes para medir el recorrido máximo en encoder counts. Velocidades opcionales (0 o ausente = default). El resultado se persiste automáticamente en Flash y se recarga al boot. Ej: `fsm_calibrate,1500,800` |
 | `fsm_enc_reset` | Reset de encoder | Pone en cero la cuenta del encoder. No pasa por el gate ni cambia el estado FSM. |
 | `home_start,<VEL>` | Homing manual (Atrás) | Motor se mueve en dirección negativa a velocidad constante hasta hallar el tope físico. Ej: `home_start,1200` |
@@ -165,6 +166,7 @@ Se usan normalmente por la consola serial (el parser es común, así que MQTT ta
 | `set_wpass,<PASS>` | Cambia únicamente la contraseña del Wi-Fi en RAM. |
 | `set_mqtt_ip,<IP>` | Cambia únicamente la IP del Broker MQTT en RAM. |
 | `set_mqtt_port,<PORT>`| Cambia únicamente el Puerto del Broker MQTT en RAM. |
+| `config_kvo,<0\|1>[,<ML_H>]` | Al terminar cada dosis, seguir en KVO (`1`) o detenerse (`0`, de fábrica). Caudal de 0,1 a 5 mL/h (1,0 de fábrica); sin él se conserva el que tenía. Se guarda con `config_save`. |
 | `config_save` | Escribe los valores de RAM en la Memoria Flash profunda de forma definitiva. (Solo funcionará si el motor no se está moviendo). |
 | `config_info` | Muestra un resumen de variables actuales cargadas en el gestor (SSID, Broker IP:Port, perfiles, umbrales). |
 | `reconnect` | Efectúa un reseteo *suave* (Soft Reset) del hardware Wi-Fi desasociándolo de su actual red (LwIP leave) obligándolo a re-escanear, re-engancharse y conectar MQTT sin reiniciar el procesador. |
@@ -261,6 +263,7 @@ Los strings de comando son los mismos que los de la CLI (ver tabla de comandos m
 - [x] Implementar CLI para control del sistema.
 - [x] Arquitectura de eventos pub-sub (broker + consumers serial/MQTT/HMI).
 - [x] FSM table-driven con auditoría de cobertura y test golden en la PC (`tools/fsm_test`).
+- [x] Dosis de hasta 5 tramos y KVO manual o al terminar la dosis *(probado en simulación, falta en el equipo)*.
 - [x] Pipeline unificado de comandos con validación de estado FSM (`cmd_dispatcher` + `cmd_gate`).
 - [x] Calibración punta a punta con persistencia en Flash y recarga al boot.
 - [x] Detección de fallas por capas: stall de encoder, deadline de movimiento, timeouts de release de LSW.
@@ -269,7 +272,7 @@ Los strings de comando son los mismos que los de la CLI (ver tabla de comandos m
 - [ ] Implementar watchdog de hardware alimentado desde ambos cores.
 - [ ] Librería sensor de fuerza: ADC → presión (mmHg), calibración persistida, detección de desconexión.
 - [ ] Detector de burbujas: integración a la FSM *(el muestreo y la alarma ya existen)*.
-- [ ] Publicar sesión clínica y alarmas de oclusión/EOT/batería por el broker.
+- [ ] Publicar sesión clínica y alarma de oclusión por el broker.
 - [ ] Migrar Flash a littlefs (config, calibración, log de eventos, sesiones).
 - [ ] RTC DS3231 + timestamps reales en eventos y sesiones.
 - [ ] Rutina de autochequeo inicial (POST) al boot.

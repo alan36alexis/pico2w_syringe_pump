@@ -6,9 +6,12 @@
 #include "mqtt_client.h"
 #include "core0_main.h"
 #include "core1_main.h"
+#include "syringe_pump_api.h"
 #include "system_queues.h"
 #include "serial_consumer.h"
 #include "pico/cyw43_arch.h"
+#include <ctype.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,6 +44,21 @@ static CmdDispatchResult_t set_log_filter(const char *hdr, bool state, CmdSource
     return dispatch_result(ok, ok ? "ok" : "bad_format", src, CMD_ACTION_LOWLEVEL);
 }
 
+// Lee hasta max números separados por comas. Retorna cuántos leyó, o -1 si hay texto de más,
+// un campo vacío, un valor no finito o más de max.
+static int parse_floats(const char *s, float *out, int max) {
+    for (int n = 0; n < max; n++) {
+        char *end;
+        out[n] = strtof(s, &end);
+        if (end == s || !isfinite(out[n])) return -1;
+        while (isspace((unsigned char)*end)) end++;
+        if (*end == '\0') return n + 1;
+        if (*end != ',') return -1;
+        s = end + 1;
+    }
+    return -1;
+}
+
 CmdDispatchResult_t cmd_dispatch_string(const char *str, CmdSource_t src, int32_t cid) {
     (void)cid;  // ACK correlation is the caller's responsibility
 
@@ -68,14 +86,33 @@ CmdDispatchResult_t cmd_dispatch_string(const char *str, CmdSource_t src, int32_
         return dispatch_result(ok, ok ? "ok" : "invalid_state", src, (uint8_t)PUMP_ACTION_SEARCH_SYRINGE);
     }
     if (strncmp(str, "fsm_dispense,", 13) == 0) {
-        float target = 0.0f, vel = 0.0f;
-        if (sscanf(str + 13, "%f,%f", &target, &vel) != 2) {
-            serial_log("CMD", "err=format cmd=fsm_dispense");
-            return dispatch_result(false, "bad_format", src, (uint8_t)PUMP_ACTION_START_DISPENSE);
+        // fsm_dispense,<um_1>,<um/s_1>[,...,<um_5>,<um/s_5>]
+        float v[2 * DISPENSE_MAX_SEGMENTS];
+        int n = parse_floats(str + 13, v, 2 * DISPENSE_MAX_SEGMENTS);
+        DispensePlan_t plan = {0};
+        if (n > 0 && n % 2 == 0) {
+            plan.count = (uint32_t)n / 2;
+            for (uint32_t i = 0; i < plan.count; i++) {
+                plan.seg[i].um  = v[2 * i];
+                plan.seg[i].ums = v[2 * i + 1];
+            }
         }
-        bool ok = cmd_gate_execute(PUMP_ACTION_START_DISPENSE, target, vel);
+        const char *reason = cmd_gate_start_dispense(&plan);
+        bool ok = strcmp(reason, "ok") == 0;
+        if (strcmp(reason, "invalid_state") == 0) print_fsm_rejected();
+        else if (!ok) serial_log("CMD", "err=%s cmd=fsm_dispense", reason);
+        return dispatch_result(ok, reason, src, (uint8_t)PUMP_ACTION_START_DISPENSE);
+    }
+    if (strncmp(str, "fsm_kvo", 7) == 0 && (str[7] == '\0' || str[7] == ',')) {
+        // fsm_kvo[,<um/s>]: sin velocidad usa el caudal de config_kvo
+        float vel = Pump_GetKvoVelocityUms();
+        if (str[7] == ',' && (parse_floats(str + 8, &vel, 1) != 1 || !Pump_IsKvoVelocity(vel))) {
+            serial_log("CMD", "err=format cmd=fsm_kvo");
+            return dispatch_result(false, "bad_format", src, (uint8_t)PUMP_ACTION_START_KVO);
+        }
+        bool ok = cmd_gate_execute(PUMP_ACTION_START_KVO, vel, 0.0f);
         if (!ok) print_fsm_rejected();
-        return dispatch_result(ok, ok ? "ok" : "invalid_state", src, (uint8_t)PUMP_ACTION_START_DISPENSE);
+        return dispatch_result(ok, ok ? "ok" : "invalid_state", src, (uint8_t)PUMP_ACTION_START_KVO);
     }
     if (strncmp(str, "fsm_search_eot", 14) == 0) {
         bool ok = cmd_gate_execute(PUMP_ACTION_SEARCH_EOT, 0.0f, 0.0f);
@@ -331,6 +368,16 @@ CmdDispatchResult_t cmd_dispatch_string(const char *str, CmdSource_t src, int32_
         config_set_antibolus_mode(auto_en);
         return dispatch_result(true, "ok", src, CMD_ACTION_LOWLEVEL);
     }
+    if (strncmp(str, "config_kvo,", 11) == 0) {
+        // config_kvo,<0|1>[,<mL/h>]: sin caudal conserva el que tenía
+        float v[2] = { 0.0f, Pump_GetKvoRate() };
+        int n = parse_floats(str + 11, v, 2);
+        if (n < 1 || (v[0] != 0.0f && v[0] != 1.0f) || !Pump_SetKvo(v[0] == 1.0f, v[1])) {
+            serial_log("CFG", "err=format cmd=config_kvo");
+            return dispatch_result(false, "bad_format", src, CMD_ACTION_LOWLEVEL);
+        }
+        return dispatch_result(true, "ok", src, CMD_ACTION_LOWLEVEL);
+    }
     if (strncmp(str, "config_save", 11) == 0) {
         config_manager_save(false);
         return dispatch_result(true, "ok", src, CMD_ACTION_LOWLEVEL);
@@ -342,11 +389,12 @@ CmdDispatchResult_t cmd_dispatch_string(const char *str, CmdSource_t src, int32_
                g_sys_config.wifi_ssid,
                g_sys_config.mqtt_ip,
                g_sys_config.mqtt_port);
-        serial_log("CFG", "syr=%.2f occ=%.2f rel=%.2f abol=%s",
+        serial_log("CFG", "syr=%.2f occ=%.2f rel=%.2f abol=%s kvo=%s q=%.1f",
                g_sys_config.thresh_syringe_contact_v,
                g_sys_config.thresh_occlusion_v,
                g_sys_config.thresh_occ_release_v,
-               g_sys_config.auto_antibolus_enabled ? "AUTO" : "MANUAL");
+               g_sys_config.auto_antibolus_enabled ? "AUTO" : "MANUAL",
+               g_sys_config.kvo_enabled ? "ON" : "OFF", Pump_GetKvoRate());
         return dispatch_result(true, "ok", src, CMD_ACTION_LOWLEVEL);
     }
 

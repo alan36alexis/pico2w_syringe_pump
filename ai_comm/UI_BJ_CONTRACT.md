@@ -68,6 +68,10 @@ Broker ── g_hmi_q ──► task_hmi_consumer ──► ui_state_update_from
 | `action_reanudar_infusion` | `fsm_dispense,<um>,<um/s>` (si no está dispensando) |
 | `action_reanudar_infusion` durante `ST_DISPENSING` | `pause` |
 | `action_stop_infusion` | `stop` |
+| `action_reanudar_infusion` en modo KVO | `fsm_kvo` (usa el caudal de `config_kvo`) |
+
+La pantalla de infusión muestra «KVO al terminar: SI/NO» con el caudal configurado, o «KVO EN CURSO». La etiqueta se crea en
+`ui_actions.c`, no en EEZ Studio. El KVO al terminar se configura por CLI o MQTT (`config_kvo`): la TFT todavía no tiene cómo.
 
 ### ⚠️ Defecto conocido: la pausa no funciona
 `cmd_dispatcher.c` no reconoce `pause`: responde `unknown_cmd` y **el motor sigue**.

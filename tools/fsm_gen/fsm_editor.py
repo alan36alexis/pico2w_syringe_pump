@@ -39,7 +39,7 @@ WRITABLE = [MODEL, LAYOUT, *HEADERS, EXPECTED, AUDIT]
 LINES = {"ref", "cal", "inf", "occ", "end", "flt", "man"}
 MAX_BODY = 2_000_000
 SIM = ["core1_main", "fsm_table", "fsm_detect", "closed_loop", "encoder_watch", "crosscore_logger"]
-LIVE = ["cmd_dispatcher", "cmd_gate", "crosscore_cmd", *SIM[1:]]  # core1_live.c ya incluye core1_main.c
+LIVE = ["cmd_dispatcher", "cmd_gate", "crosscore_cmd", "syringe_pump_api", *SIM[1:]]  # core1_live.c ya incluye core1_main.c
 MAX_RUN_MS = 3_600_000
 CFLAGS = ["-Wall", "-Wextra", "-Istubs", "-I../../headers", "-I../../lib/tmc2209"]
 

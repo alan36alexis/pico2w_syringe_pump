@@ -207,6 +207,9 @@ void core1_main(void) {
       case CMD_START_DISPENSE:
         active_event = EV_CMD_START_DISPENSE;
         break;
+      case CMD_START_KVO:
+        active_event = EV_CMD_START_KVO;
+        break;
       case CMD_SEARCH_EOT:
         active_event = EV_CMD_SEARCH_EOT;
         break;
@@ -250,10 +253,8 @@ void core1_main(void) {
         current_state = ST_UNHOMED;
         stop_hold = true;
         cancel_motion(&fsm_ctx);
-        // abort solo frena perfiles DMA: nsteps no tiene rampa y se corta
-        if (tmc2209_is_moving(global_motor) &&
-            global_motor->mode != TMC2209_MODE_NSTEPS)
-          tmc2209_abort_profile_dma(global_motor);
+        if (tmc2209_is_moving(global_motor))
+          fsm_brake(&fsm_ctx);
         else {
           tmc2209_stop(global_motor);
           logger_send_string("Se detiene motor en CMD_STOP_MOTOR\n");
@@ -284,6 +285,7 @@ void core1_main(void) {
         current_state = ST_MANUAL_OVERRIDE;
         logger_send_motor_moving();
         scl.waiting_for_correction = false;
+        scl.expected_target_velocity_ums = 1500.0f;
         tmc2209_move_linear_um_dma(global_motor, -105000.0f, 1500.0f);
         break;
 
@@ -291,6 +293,7 @@ void core1_main(void) {
         current_state = ST_MANUAL_OVERRIDE;
         logger_send_motor_moving();
         scl.waiting_for_correction = false;
+        scl.expected_target_velocity_ums = 1500.0f;
         tmc2209_move_linear_um_dma(global_motor, 105000.0f, 1500.0f);
         break;
 
@@ -318,13 +321,22 @@ void core1_main(void) {
         tmc2209_stop(global_motor);
         break;
 
-      case CMD_ENC_RESET:
-        // Cero manual de la cuenta del encoder; no toca la FSM ni el motor
+      case CMD_ENC_RESET: {
+        // Cero manual de la cuenta del encoder; no toca la FSM ni el motor.
+        // Los orígenes ya guardados se corren igual: si no, la dosis en curso
+        // creería que no avanzó y la repetiría.
+        int32_t enc = read_encoder_count(pio1, sm_enc_q, sm_enc_a);
+        int32_t cl_start = scl.start_encoder_count_cl;
         reset_encoder_counts(pio1, sm_enc_q, sm_enc_a, sm_enc_b,
                              &last_encoder_count, &last_encoder_a,
                              &last_encoder_b, &last_speed_encoder_count, &scl);
+        scl.start_encoder_count_cl = cl_start - enc;
+        fsm_ctx.dispense_start_encoder_count -= enc;
+        fsm_ctx.syringe_start_encoder_count -= enc;
+        logger_send_encoder_count(0, 0.0f);
         LOG_DEBUG("[ENC]: enc=RESET");
         break;
+      }
 
       case CMD_SET_ADC_THRESHOLDS:
         if (cmd.payload.adc_thresholds.v_syringe_contact > 0.0f) {
@@ -346,6 +358,13 @@ void core1_main(void) {
         fsm_ctx.auto_antibolus = cmd.payload.antibolus.auto_enabled;
         LOG_DEBUG("[FSM]: abol=%s",
                   fsm_ctx.auto_antibolus ? "AUTO" : "MANUAL");
+        break;
+
+      case CMD_SET_KVO:
+        fsm_ctx.kvo_enabled = cmd.payload.kvo_config.enabled;
+        fsm_ctx.kvo_config_ums = cmd.payload.kvo_config.velocity_ums;
+        LOG_DEBUG("[FSM]: kvo=%s v=%.3f", fsm_ctx.kvo_enabled ? "ON" : "OFF",
+                  fsm_ctx.kvo_config_ums);
         break;
 
       default:
@@ -476,6 +495,9 @@ void core1_main(void) {
           active_event != iEV_OCCLUSION_DETECTED)
         active_event = iEV_TARGET_REACHED;
       logger_send_motor_stopped();
+      // Posición final: cmd_gate valida con ella el recorrido que queda
+      logger_send_encoder_count(
+          enc_now, (float)enc_now * calc_um_per_pulse(USE_QUADRATURE_ENCODER) / 1000.0f);
     } else if (!is_moving && !was_moving && current_state == ST_OCCLUSION_STOPPING) {
       if (fsm_ctx.auto_antibolus && active_event == EV_NONE) {
         active_event = iEV_TARGET_REACHED;
@@ -543,9 +565,10 @@ void core1_main(void) {
           fsm_ctx.cmd_velocity_ums = fsm_search_velocity_ums;
           break;
         case CMD_START_DISPENSE:
-          fsm_ctx.cmd_target_um = cmd.payload.start_dispense.target_um;
-          fsm_ctx.cmd_velocity_ums =
-              cmd.payload.start_dispense.target_velocity_ums;
+          fsm_ctx.cmd_plan = cmd.payload.start_dispense;
+          break;
+        case CMD_START_KVO:
+          fsm_ctx.cmd_velocity_ums = cmd.payload.start_kvo.velocity_ums;
           break;
         default:
           break;
@@ -568,7 +591,7 @@ void core1_main(void) {
 
       // Layer 3: derived deadline (calculated per-move by action functions)
       if (fsm_ctx.deadline_active && active_event == EV_NONE) {
-        if (now_ms > fsm_ctx.deadline_ms) {
+        if ((int32_t)(now_ms - fsm_ctx.deadline_ms) > 0) {
           LOG_DEBUG("[FSM]: err=timeout st=%d",
                     (int)current_state);
           active_event = iEV_TIMEOUT;
@@ -654,9 +677,14 @@ void core1_main(void) {
         int32_t current_count = quadrature_encoder_get_count(pio1, sm_enc_q);
 
         bool is_fsm_routine = (current_state >= ST_SEARCHING_SYRINGE &&
-                               current_state <= ST_OCCLUSION_PAUSED);
+                               current_state <= ST_OCCLUSION_PAUSED) ||
+                              current_state == ST_KVO;
         if (counter % 50 == 0 && is_fsm_routine && is_moving) {
-          float pos_pct = tmc2209_get_move_progress_pct(global_motor);
+          float pos_pct = current_state == ST_DISPENSING
+                              ? fsm_dispense_progress_pct(&fsm_ctx)
+                          : current_state == ST_KVO
+                              ? 100.0f // la dosis ya terminó
+                              : tmc2209_get_move_progress_pct(global_motor);
           float pos_mm = (float)current_count * calc_um_per_pulse(USE_QUADRATURE_ENCODER) / 1000.0f;
           logger_send_motor_progress(pos_pct, pos_mm);
         }
@@ -668,7 +696,9 @@ void core1_main(void) {
             if (counter % 50 == 0)
               logger_send_encoder_speed(fabsf(pps) * calc_um_per_pulse(true),
                                         scl.expected_target_velocity_ums);
-            if (current_state != ST_BRAKING_LSW_START &&
+            // En KVO no: entran tan pocos pulsos que avisaría todo el tiempo
+            if (current_state != ST_KVO &&
+                current_state != ST_BRAKING_LSW_START &&
                 current_state != ST_BRAKING_LSW_END &&
                 current_state != ST_RELEASING_LSW_START &&
                 current_state != ST_RELEASING_LSW_END)
@@ -676,13 +706,12 @@ void core1_main(void) {
           }
         }
 
-        if (current_count != last_encoder_count) {
-          if (counter % 50 == 0 && is_moving)
-            logger_send_encoder_count(current_count,
-                                      current_count * calc_um_per_pulse(true) /
-                                          1000.0f);
-          last_encoder_count = current_count;
-        }
+        // A caudal bajo la cuenta casi nunca cambia justo en este ciclo
+        if (counter % 50 == 0 && is_moving)
+          logger_send_encoder_count(current_count,
+                                    current_count * calc_um_per_pulse(true) /
+                                        1000.0f);
+        last_encoder_count = current_count;
       } else {
         int32_t a = pulse_counter_get_count(pio1, sm_enc_a);
         int32_t b = pulse_counter_get_count(pio1, sm_enc_b);
@@ -694,7 +723,9 @@ void core1_main(void) {
             if (counter % 50 == 0)
               logger_send_encoder_speed(fabsf(pps_a) * calc_um_per_pulse(false),
                                         scl.expected_target_velocity_ums);
-            if (current_state != ST_BRAKING_LSW_START &&
+            // En KVO no: entran tan pocos pulsos que avisaría todo el tiempo
+            if (current_state != ST_KVO &&
+                current_state != ST_BRAKING_LSW_START &&
                 current_state != ST_BRAKING_LSW_END &&
                 current_state != ST_RELEASING_LSW_START &&
                 current_state != ST_RELEASING_LSW_END)
@@ -711,7 +742,8 @@ void core1_main(void) {
       }
     }
 
-    if (prev_state == ST_DISPENSING && current_state == ST_DISPENSE_COMPLETED) {
+    if (prev_state == ST_DISPENSING &&
+        (current_state == ST_DISPENSE_COMPLETED || current_state == ST_KVO)) {
       float final_pos = (float)last_encoder_count * calc_um_per_pulse(USE_QUADRATURE_ENCODER) / 1000.0f;
       CORE1_EMIT(EV_MOT_PROGRESS, motion,
                  ((DtoMotion_t){.progress_pct = 100.0f, .position_mm = final_pos}));
@@ -808,7 +840,7 @@ static void motor_driver_init(TMC2209_t *motor) {
 /* Comandos de configuración: valen aunque se hayan pedido antes de un STOP. */
 static bool cmd_survives_stop(Core1CmdID_t id) {
   return id == CMD_ENC_RESET || id == CMD_SET_ADC_THRESHOLDS ||
-         id == CMD_SET_ANTIBOLUS_MODE;
+         id == CMD_SET_ANTIBOLUS_MODE || id == CMD_SET_KVO;
 }
 
 /* Borra lo que quedaba pendiente del movimiento que STOP interrumpe: sin esto el
@@ -818,6 +850,7 @@ static void cancel_motion(FsmCtx_t *ctx) {
   ctx->deadline_active = false;
   ctx->release_pending = false;
   ctx->scl->waiting_for_correction = false;
+  fsm_clear_infusion(ctx);
 }
 
 // ---------------------------------------------------------------------------
@@ -965,8 +998,9 @@ static void tmc2209_move_linear_um_dma(TMC2209_t *motor, float target_um,
   // A en micropasos/s², derivada de PROFILE_ACCEL_UMS2 según el microstepping
   // activo
   float accel_steps_s2 = PROFILE_ACCEL_UMS2 / um_per_microstep;
+  // A caudal bajo f_start supera a target_freq_hz: no hay rampa que calcular
   uint32_t pasos_aceleracion =
-      (uint32_t)((target_freq_hz * target_freq_hz - f_start * f_start) /
+      (uint32_t)(fmaxf(target_freq_hz * target_freq_hz - f_start * f_start, 0.0f) /
                  (2.0f * accel_steps_s2));
   uint32_t pasos_frenado = pasos_aceleracion;
   if (pasos_aceleracion < 20) {

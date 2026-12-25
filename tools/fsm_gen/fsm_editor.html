@@ -408,13 +408,13 @@ async function review(){const d=$('rev'),b=$('rb'),f=$('rf'),shut='<button type=
 /* ---------- simulación ---------- */
 let sim=null;
 const SPEEDS=[[1,'1×'],[10,'10×'],[100,'100×']],TRAVEL=84,PLUNGER=10;
-const CMDS=[['fsm_home,1500','Homing'],['fsm_search,1200','Buscar jeringa'],['dose','Dispensar'],['stop','Detener'],['fsm_occ_rel','Aliviar presión'],['fsm_resume','Reanudar'],['fsm_cont','Nueva dosis'],['fsm_search_eot','Ir al final'],['fsm_calibrate,800,800','Calibrar'],['fsm_reset','Reset']];
+const CMDS=[['fsm_home,1500','Homing'],['fsm_search,1200','Buscar jeringa'],['dose','Dispensar'],['fsm_kvo','Iniciar KVO'],['stop','Detener'],['fsm_occ_rel','Aliviar presión'],['fsm_resume','Reanudar'],['fsm_cont','Nueva dosis'],['fsm_search_eot','Ir al final'],['fsm_calibrate,800,800','Calibrar'],['fsm_reset','Reset']];
 /* Evento que cada comando produce en Core 1: sirve para avisar cuando la tabla no lo atiende */
-const CMD_EV={fsm_home:'HOME',fsm_search:'SEARCH_SYRINGE',fsm_dispense:'START_DISPENSE',fsm_occ_rel:'OCC_RELEASE',fsm_resume:'RESUME_DISPENSE',fsm_cont:'CONTINUE_DISPENSE',fsm_search_eot:'SEARCH_EOT',fsm_calibrate:'CALIBRATE',fsm_reset:'RESET'};
-const REASON={invalid_state:'cmd_gate lo rechaza en este estado',bad_format:'formato incorrecto',unknown_cmd:'comando desconocido',queue_full:'cola de comandos llena',err:'no disponible en la simulación'};
+const CMD_EV={fsm_home:'HOME',fsm_search:'SEARCH_SYRINGE',fsm_dispense:'START_DISPENSE',fsm_kvo:'START_KVO',fsm_occ_rel:'OCC_RELEASE',fsm_resume:'RESUME_DISPENSE',fsm_cont:'CONTINUE_DISPENSE',fsm_search_eot:'SEARCH_EOT',fsm_calibrate:'CALIBRATE',fsm_reset:'RESET'};
+const REASON={invalid_state:'cmd_gate lo rechaza en este estado',bad_format:'formato incorrecto o valor fuera de rango',exceeds_travel:'no entra en el recorrido que queda',unknown_cmd:'comando desconocido',queue_full:'cola de comandos llena',err:'no disponible en la simulación'};
 const SWITCHES=[['occluded','Línea tapada (oclusión)'],['bubble','Aire en la línea'],['jam','Carro trabado'],['lsw_start','El switch de inicio no actúa'],['lsw_end','El switch de fin no actúa'],['uv_cp','TMC2209: tensión baja sostenida (UV_CP)']];
 const NUMS=[['force_v','Fuerza extra (V)',0,0,3.3],['vin_v','Alimentación (V)',24,0,30],['backlash_um','Holgura (µm)',15,0,500]];
-const fresh=o=>({set:{},log:[],seenS:new Set(),seenR:new Set(),last:null,run:false,speed:1,dose:[1000,100],full:false,...o});
+const fresh=o=>({set:{},log:[],seenS:new Set(),seenR:new Set(),last:null,run:false,speed:1,dose:'1000,100',kvo:[0,1],full:false,...o});
 const fmt=(v,d=1)=>Number(v).toFixed(d).replace('.',',').replace('-','−');
 /* Fila del modelo que produjo un cambio. Globales primero, como fsm_dispatch() */
 const simRow=l=>l?.ev&&((l.from!=='ST_FAULT'&&S.model.global.find(r=>r.event===l.ev&&r.to===l.to))||S.model.transitions.find(r=>r.from===l.from&&r.event===l.ev&&r.to===l.to));
@@ -462,7 +462,8 @@ function paneSim(){const s=sim,v=k=>s.set[k];
  <svg id="sT" viewBox="0 0 368 66" role="img" aria-label="Posición del carro"><rect class="sy" id="tS" y="20" height="22"/><path class="rail" d="M14 48H354"/><path class="lim" id="tA" d="M${tx(0)} 38V58"/><path class="lim" id="tB" d="M${tx(TRAVEL)} 38V58"/><path class="car" id="tC" d="M0 14H-12V48H0z"/><text x="2" y="10">Inicio</text><text x="366" y="10" text-anchor="end">Fin</text></svg>
  <div class="val" id="sX"></div>
  <h3>Comandos</h3><div class="cmds">${CMDS.map(([c,t])=>`<button type="button" data-c="${c}"${c==='stop'?' class="del"':''}>${t}</button>`).join('')}</div><p id="sM" class="err-t" role="status" style="margin:8px 0 0"></p>
- <div class="two"><label class="f"><span>Dosis (µm)</span><input type="number" step="any" id="sA" value="${s.dose[0]}"></label><label class="f"><span>Velocidad (µm/s)</span><input type="number" step="any" id="sB" value="${s.dose[1]}"></label></div>
+ <label class="f"><span>Dosis: µm y µm/s de cada tramo, hasta 5</span><input id="sA" value="${esc(s.dose)}" maxlength="180" placeholder="1000,100,500,50" spellcheck="false" autocomplete="off"></label>
+ <div class="two"><label class="ck"><input type="checkbox" id="sB"${s.kvo[0]?' checked':''}>KVO al terminar</label><label class="f"><span>Caudal de KVO (mL/h)</span><input type="number" step="0.1" min="0.1" max="5" id="sQ" value="${s.kvo[1]}"></label></div>
  <form id="sF" class="f"><span>Otro comando de la consola serie</span><div style="display:flex;gap:6px"><input id="sI" style="flex:1" maxlength="200" placeholder="nsteps,1000,2000" spellcheck="false" autocomplete="off" aria-label="Comando"><button>Enviar</button></div></form>
  <h3>Fallas y sensores</h3>${SWITCHES.map(([k,t])=>`<label class="ck"><input type="checkbox" data-q="${k}"${v(k)?' checked':''}>${t}</label>`).join('')}
  <label class="f"><span>Encoder</span><select data-q="encoder">${[['0','Normal'],['1','Sin señal'],['2','Un solo canal']].map(([k,t])=>opt(k,t,String(v('encoder')||0))).join('')}</select></label>
@@ -477,7 +478,7 @@ function simPaint(log=true){const s=sim;if(!s||tab!=='sim'||!$('sS'))return;cons
  put('sP',s.run?'Pausar':'Correr');put('sC',fmt(x.t/1000)+' s');$('sP').disabled=$('sN').disabled=!!s.dead;
  $('tC').setAttribute('transform',`translate(${tx(x.x/1000)} 0)`);$('tS').setAttribute('x',tx(x.plunger/1000));$('tS').setAttribute('width',Math.max(0,tx(TRAVEL)-tx(x.plunger/1000)));
  $('tA').classList.toggle('on',!!x.lsw[0]);$('tB').classList.toggle('on',!!x.lsw[1]);
- const R=[['Carro',fmt(x.x/1000,2)+' mm'],['Según el encoder',fmt(x.enc_x/1000,2)+' mm'],['Motor',x.moving?fmt(x.v,Math.abs(x.v)<10?2:0)+' µm/s':'detenido'],['Dosis entregada',x.target?`${fmt(x.dose,0)} de ${fmt(x.target,0)} µm`:'—'],['Fuerza',fmt(x.force,2)+' V'],['Plazo',x.deadline>=0?fmt(x.deadline)+' s':'—']];
+ const R=[['Carro',fmt(x.x/1000,2)+' mm'],['Según el encoder',fmt(x.enc_x/1000,2)+' mm'],['Motor',x.moving?fmt(x.v,Math.abs(x.v)<10?2:0)+' µm/s':'detenido'],[x.state==='ST_KVO'?'Entregado con KVO':'Dosis entregada',x.state==='ST_KVO'?fmt(x.dose,0)+' µm':x.target?`${fmt(x.dose,0)} de ${fmt(x.target,0)} µm`:'—'],['Fuerza',fmt(x.force,2)+' V'],['Plazo',x.deadline>=0?fmt(x.deadline)+' s':'—']];
  $('sX').innerHTML=R.map(([k,v])=>`<div>${k}<b>${v}</b></div>`).join('');
  if(!log)return;const cm=s.log.findLast(e=>e.k==='cmd');put('sM',cm?.bad?`${cm.text}: ${cm.bad}.`:'');
  const L=s.log.filter(e=>e.k!=='log'||s.full||(e.tag[0]==='!')).slice(-200).reverse();
@@ -487,10 +488,10 @@ function simPaint(log=true){const s=sim;if(!s||tab!=='sim'||!$('sS'))return;cons
   return`<li class="lg${e.tag[0]==='!'?' bad':''}">${T}<div><code>${esc(e.tag)}</code> ${esc(e.text)}${e.n>1?` <b>×${e.n}</b>`:''}</div></li>`}).join(''):'<li class="mut">Mandá un comando, por ejemplo Homing.</li>';
  const total=S.model.transitions.length+S.model.global.length,rows=new Set([...s.seenR].map(k=>k.slice(k.indexOf(' ')+1)));
  put('sK',`En esta simulación pasaste por ${s.seenS.size} de ${S.model.states.length} estados y ${rows.size} de ${total} transiciones.`)}
-function bindSim(p){const dose=()=>`fsm_dispense,${sim.dose[0]},${sim.dose[1]}`;
+function bindSim(p){const kvo=()=>simCmd(`config_kvo,${sim.kvo.join()}`);
  $('sP').onclick=simPlay;$('sN').onclick=simNext;$('sR').onclick=simRestart;$('sV').onchange=e=>sim.speed=+e.target.value;
- bind(p,'[data-c]',b=>b.onclick=()=>simCmd(b.dataset.c==='dose'?dose():b.dataset.c));
- $('sA').onchange=e=>sim.dose[0]=readNum(e.target,sim.dose[0]);$('sB').onchange=e=>sim.dose[1]=readNum(e.target,sim.dose[1]);
+ bind(p,'[data-c]',b=>b.onclick=()=>simCmd(b.dataset.c==='dose'?`fsm_dispense,${sim.dose.replace(/\s/g,'')}`:b.dataset.c));
+ $('sA').onchange=e=>sim.dose=e.target.value;$('sB').onchange=e=>{sim.kvo[0]=+e.target.checked;kvo()};$('sQ').onchange=e=>{sim.kvo[1]=readNum(e.target,sim.kvo[1]);kvo()};
  $('sF').onsubmit=e=>{e.preventDefault();const v=$('sI').value.trim();if(v){simCmd(v);$('sI').value=''}};
  bind(p,'[data-q]',i=>i.onchange=()=>simSet(i.dataset.q,i.type==='checkbox'?+i.checked:readNum(i,0)));
  $('sE').onclick=()=>simSend([['set','drv_err',1]],20);$('sG').onchange=e=>{sim.full=e.target.checked;simPaint()};

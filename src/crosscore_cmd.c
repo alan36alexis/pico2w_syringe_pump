@@ -108,11 +108,17 @@ bool cmd_send_search_syringe(float velocity_ums) {
     return enqueue(&msg);
 }
 
-bool cmd_send_start_dispense(float target_um, float target_velocity_ums) {
+bool cmd_send_start_dispense(const DispensePlan_t *plan) {
     Core1CmdMessage_t msg;
     msg.id = CMD_START_DISPENSE;
-    msg.payload.start_dispense.target_um = target_um;
-    msg.payload.start_dispense.target_velocity_ums = target_velocity_ums;
+    msg.payload.start_dispense = *plan;
+    return enqueue(&msg);
+}
+
+bool cmd_send_start_kvo(float velocity_ums) {
+    Core1CmdMessage_t msg;
+    msg.id = CMD_START_KVO;
+    msg.payload.start_kvo.velocity_ums = velocity_ums;
     return enqueue(&msg);
 }
 
@@ -179,5 +185,13 @@ bool cmd_send_set_antibolus_mode(bool auto_enabled) {
     Core1CmdMessage_t msg;
     msg.id = CMD_SET_ANTIBOLUS_MODE;
     msg.payload.antibolus.auto_enabled = auto_enabled;
+    return enqueue(&msg);
+}
+
+bool cmd_send_set_kvo(bool enabled, float velocity_ums) {
+    Core1CmdMessage_t msg;
+    msg.id = CMD_SET_KVO;
+    msg.payload.kvo_config.enabled = enabled;
+    msg.payload.kvo_config.velocity_ums = velocity_ums;
     return enqueue(&msg);
 }

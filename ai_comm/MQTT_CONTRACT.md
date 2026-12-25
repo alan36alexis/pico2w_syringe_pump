@@ -3,7 +3,7 @@
 Documento oficial de referencia para el firmware (Pico 2 W / RP2350), el simulador en Python y el dashboard (Node-RED).
 Todo mensaje MQTT del sistema debe conformar los esquemas, tipos y políticas definidos en este documento.
 
-**Última actualización:** 2026-12-24.
+**Última actualización:** 2026-12-25.
 
 ## Estado de implementación en el firmware
 
@@ -13,7 +13,7 @@ El contrato define el objetivo común. El simulador cubre más que el firmware; 
 |---|---|
 | `telemetry/session` | Se publica, pero con volúmenes, caudal y tiempo en 0: nadie emite los eventos `EV_APP_SESSION_*` |
 | `pressure_mmhg` | Valor provisorio: `psi = V_FRC × 1.5`, convertido a mmHg (sin calibración física) |
-| Alarmas en `event` | `bub`, `drv` (falla de inicio UART del TMC2209, o `drv_err`/`uv_cp` en marcha), `bat` y `mains`. `occ` y `eot` no se emiten |
+| Alarmas en `event` | `bub`, `drv` (falla de inicio UART del TMC2209, o `drv_err`/`uv_cp` en marcha), `bat`, `mains` y `eot` (el carro llega al final durante una dosis, un KVO o una oclusión). `occ` no se emite |
 | Alarma `bub` | **Notifica pero no detiene el motor** (la FSM no procesa burbuja) |
 | Eventos `{"type":"info"}` | Solo los de energía (`power_off_*`) |
 | `vin_sens_v` / `vin_sens_raw` | Medido (promedio de 500 ms). Sin PCAL9555 (placa de desarrollo) queda el valor nominal |
@@ -145,14 +145,16 @@ Publicado cada **1000 ms** (1 Hz) con QoS 0. Reúne todo lo que necesita una pan
   "progress_pct": 52.5,
   "power_mode": "battery",
   "charging": 0,
-  "battery_pct": 70
+  "battery_pct": 70,
+  "kvo_en": 0,
+  "kvo_ml_h": 1.0
 }
 ```
 
 | Campo | Tipo | Unidad | Descripción |
 |-------|------|--------|-------------|
 | `session_id` | int | — | Identificador secuencial de la sesión de infusión |
-| `fsm_state` | int | — | Estado actual de la FSM de Core 1 (0 a 20) |
+| `fsm_state` | int | — | Estado actual de la FSM de Core 1 (0 a 21) |
 | `infused_ml` | float | mL | Volumen real infundido al paciente |
 | `target_ml` | float | mL | Volumen total a infundir programado (VTBI) |
 | `rate_ml_h` | float | mL/h | Caudal configurado |
@@ -160,10 +162,12 @@ Publicado cada **1000 ms** (1 Hz) con QoS 0. Reúne todo lo que necesita una pan
 | `pressure_mmhg` | float | mmHg | Presión hidráulica en línea |
 | `position_mm` | float | mm | Desplazamiento lineal del émbolo |
 | `speed_ums` | float | µm/s | Velocidad lineal medida |
-| `progress_pct` | float | % | Avance respecto al objetivo (0.0 a 100.0) |
+| `progress_pct` | float | % | Avance sobre la suma de los tramos (0.0 a 100.0); 100 durante el KVO |
 | `power_mode` | string | — | `line` (red), `battery` o `unknown` (sin medición válida, p. ej. placa sin PCAL9555) |
 | `charging` | int (0/1) | — | 1 = cargando (solo con red) |
 | `battery_pct` | int o `null` | % | Carga estimada por el firmware (`power_logic.c`). `null` con red: la tensión medida no es la de la batería |
+| `kvo_en` | int (0/1) | — | 1 = al terminar la dosis sigue en KVO (`config_kvo`). No indica si está en curso: para eso, `fsm_state` 21 |
+| `kvo_ml_h` | float | mL/h | Caudal configurado para el KVO |
 
 ### C. Diagnóstico: `bj/{device_id}/telemetry/diag`
 Publicado cada **5000 ms** con QoS 0. Es para depuración: no indica si la telemetría está al día.
@@ -248,7 +252,7 @@ jeringa, cada perfil necesita su propia posición de vacío y hay que agregarla 
    La diferencia de área, y por lo tanto de dosis, es 1,7 %. La TFT debe seleccionar por la misma vía.
 4. Guardar la selección en flash (`SystemConfig_t`, según `MEMORY_CONTRACT.md`).
 5. Emitir `EV_APP_SESSION_*`: sin ellos `infused_ml`, `target_ml`, `rate_ml_h` y `elapsed_s` llegan en 0.
-6. Emitir las alarmas `occ` y `eot`, y calibrar `pressure_mmhg`.
+6. Emitir la alarma `occ` y calibrar `pressure_mmhg`.
 
 `position_mm`, `speed_ums`, `encoder.count`, `lsw`, `motor`, `frc_sens_v` y `bub_sens_v` ya se publican: el dibujo
 los usa sin cambios.
@@ -295,7 +299,7 @@ Publicado con **QoS 1** ante cambios discretos de estado de la FSM o disparo de 
 
 ## 4. Estados FSM de Core 1 (`Core1State_t`)
 
-El sistema cuenta con 21 estados físicos y de control en el procesador de control de movimiento (Core 1):
+El sistema cuenta con 22 estados físicos y de control en el procesador de control de movimiento (Core 1):
 
 | ID | Enumeración C (`Core1State_t`) | Etiqueta UI | Descripción de Comportamiento |
 |:--:|--------------------------------|-------------|-------------------------------|
@@ -320,6 +324,7 @@ El sistema cuenta con 21 estados físicos y de control en el procesador de contr
 | `18` | `ST_CALIB_SEEK_END` | CALIB FIN (BUSCA MAX) | Calibración hacia fin y conteo de pasos totales |
 | `19` | `ST_BRAKING_LSW_START` | FRENANDO LSW INI | Frenado por impacto involuntario de switch inicial |
 | `20` | `ST_BRAKING_LSW_END` | FRENANDO LSW FIN | Frenado por impacto involuntario de switch final |
+| `21` | `ST_KVO` | KVO (VÍA ABIERTA) | Infusión a caudal mínimo para mantener la vía abierta |
 
 ---
 
@@ -345,7 +350,7 @@ o en caso de rechazo:
 ```json
 {"cid":17,"result":"rejected","reason":"invalid_state"}
 ```
-* `reason` acompaña siempre a un rechazo: `invalid_state`, `bad_format`, `unknown_cmd`, `queue_full` o `err`.
+* `reason` acompaña siempre a un rechazo: `invalid_state`, `bad_format`, `unknown_cmd`, `queue_full`, `exceeds_travel` (la dosis no entra en el recorrido que queda) o `err`.
 * Todo mensaje recibido en `cmd` tiene respuesta. Si no se pudo leer el `cid`, llega `"cid":null`.
 * `accepted` significa que el comando se encoló hacia Core 1; el efecto se confirma con `state`.
 
@@ -357,10 +362,11 @@ o en caso de rechazo:
 | `stop_imm` | Ninguno | Parada de emergencia inmediata (invariante de seguridad) |
 | `fsm_home` | `<vel_um_s>` | Iniciar rutina de homing hacia origen |
 | `fsm_search` | `<vel_um_s>` | Buscar acople con émbolo de jeringa |
-| `fsm_dispense` | `<vol_um>,<vel_ums>` | Iniciar dispensado con volumen y velocidad |
-| `fsm_cont` | Ninguno | Continuar infusión |
+| `fsm_dispense` | `<um>,<um/s>[,<um>,<um/s>…]` | Iniciar una dosis de 1 a 5 tramos consecutivos |
+| `fsm_kvo` | `[<um/s>]` | Iniciar KVO. Sin velocidad usa el caudal de `config_kvo` |
+| `fsm_cont` | Ninguno | Tras una dosis completa, esperar una nueva (`ST_SET_NEW_DISPENSE`) |
 | `fsm_occ_rel` | Ninguno | Liberar oclusión (solo desde `ST_OCCLUSION_STOPPING`) |
-| `fsm_resume` | Ninguno | Reanudar infusión preservando el caudal programado tras oclusión |
+| `fsm_resume` | Ninguno | Tras una oclusión, terminar el tramo interrumpido y los siguientes, o volver al KVO |
 | `fsm_reset` | Ninguno | Detener, limpiar fallas y volver a `ST_UNHOMED` (requiere homing; el simulador vuelve a `ST_READY_AT_HOME`) |
 | `fsm_calibrate` | `[<vel_move>,<vel_seek>]` | Iniciar calibración automática de longitud total |
 | `fsm_search_eot`| Ninguno | Búsqueda controlada de fin de carrera |
@@ -368,9 +374,18 @@ o en caso de rechazo:
 | `config_thresholds` | `<v_syr>,<v_occ>,<v_rel>` | Configurar umbrales ADC de fuerza (V) |
 | `set_occ_thresh` | `<volts>` | Configurar umbral de oclusión (V) |
 | `config_antibolus`| `<auto\|manual>` | Habilitar o deshabilitar retroceso anti-bolus |
+| `config_kvo` | `<0\|1>[,<mL/h>]` | Seguir en KVO al terminar la dosis (de fábrica no) y su caudal, 0,1 a 5,0 mL/h |
 | `config_wifi` | `<ssid>,<password>` | Configurar credenciales WiFi en caliente |
 | `config_mqtt` | `<ip>,<port>` | Configurar broker MQTT |
 | `config_save` | Ninguno | Persistir parámetros en memoria Flash |
+
+**Dosis y KVO** (`fsm_dispense`, `fsm_kvo`):
+* La dosis se valida entera antes de mover: cada tramo de al menos 10 µm y 50 ms, y la suma dentro del recorrido que queda.
+* `fsm_dispense` se acepta en `ST_SYRINGE_ENGAGED`, `ST_SET_NEW_DISPENSE` y `ST_KVO`. `fsm_kvo`, en esos y en `ST_DISPENSE_COMPLETED`.
+  En `ST_DISPENSING` los dos responden `invalid_state`.
+* Al terminar el último tramo pasa a `ST_KVO` si `config_kvo` está activo; si no, a `ST_DISPENSE_COMPLETED`.
+* `stop`, `fsm_reset`, una falla o un final de carrera borran los tramos pendientes y cortan el KVO. Nunca se entra en KVO después de ellos.
+* `config_kvo` vale desde la dosis en curso, pero no cambia un KVO ya iniciado. Se guarda en flash con `config_save`.
 
 `pump_select_syringe` acepta diámetros de 4 a 35 mm y capacidades de 1 a 60 mL; fuera de rango o con otro formato
 responde `bad_format`. Solo se admite en `ST_UNHOMED` y `ST_READY_AT_HOME`; en otro estado responde `invalid_state`.

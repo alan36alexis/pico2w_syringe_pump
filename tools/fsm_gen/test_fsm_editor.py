@@ -50,8 +50,8 @@ def post(url, path, body, **headers):
 
 def add_state(body):
     m = body["model"]
-    m["states"].append({"id": 21, "name": "ST_PAUSED", "desc": "Infusión en pausa"})
-    m["events"].append({"id": 22, "name": "iEV_BUBBLE_DETECTED", "desc": "Aire en la línea"})
+    m["states"].append({"id": 22, "name": "ST_PAUSED", "desc": "Infusión en pausa"})
+    m["events"].append({"id": 23, "name": "iEV_BUBBLE_DETECTED", "desc": "Aire en la línea"})
     m["detectors"].append({"event": "iEV_BUBBLE_DETECTED", "sensor": "bubble", "op": "<", "threshold": 1.5, "samples": 3})
     m["actions"].append({"name": "act_stop_on_air", "desc": "Detiene por aire en la línea", "steps": [{"do": "stop"}]})
     m["transitions"].append({"from": "ST_DISPENSING", "event": "iEV_BUBBLE_DETECTED", "to": "ST_PAUSED", "action": "act_stop_on_air"})
@@ -75,6 +75,15 @@ def simulate(editor, body):
     x = cmd("fsm_dispense,1000,200", ms=10000)
     check("simulación: dosis", x["state"] == "ST_DISPENSE_COMPLETED" and abs(x["dose"] - 1000) < 12, x)
     check("simulación: informa el evento", any(i.get("ev") == "iEV_TARGET_REACHED" for i in x["items"]))
+    cmd("fsm_cont")
+    check("simulación: dosis que no entra", reason(cmd("fsm_dispense,90000,100")) == "exceeds_travel")
+    cmd("config_kvo,1,5")
+    x = cmd("fsm_dispense,300,200,400,100", ms=3000)
+    check("simulación: segundo tramo", x["state"] == "ST_DISPENSING" and x["target"] == 700 and 290 < x["dose"] < 700, x)
+    x = step(ms=20000)
+    check("simulación: sigue en KVO", x["state"] == "ST_KVO" and x["moving"] and 0 < x["v"] < 20, x)
+    x = cmd("stop", ms=60)
+    check("simulación: STOP corta el KVO", x["state"] == "ST_UNHOMED" and not x["moving"], x["state"])
     x = cmd("nsteps,100000,2000", ms=500)
     check("simulación: comando de banco", x["state"] == "ST_MANUAL_OVERRIDE" and x["moving"])
     x = step(["set", "encoder", 0], ["cmd", "stop"], ms=60)

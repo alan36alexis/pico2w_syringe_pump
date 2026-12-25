@@ -47,4 +47,7 @@ UIState_t ui_state_get_snapshot(void);
 // Actualizar el medidor/porcentaje de oclusion a partir del voltaje del sensor (frc_sense_v).
 void actualizar_porcentaje_oclusion(float frc_sense_v);
 
+// Mostrar si la bomba pasa a KVO al terminar la dosis, o que está en KVO.
+void actualizar_texto_kvo(Core1State_t fsm_state);
+
 #endif // UI_STATE_H

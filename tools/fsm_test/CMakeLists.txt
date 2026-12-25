@@ -63,6 +63,7 @@ if(DEFINED FSM_TEST_HOST AND FSM_TEST_HOST)
     # El mismo Core 1, manejado paso a paso desde tools/fsm_gen/fsm_editor.py
     add_executable(core1_live core1_live.c
         ${FW}/src/cmd_dispatcher.c ${FW}/src/cmd_gate.c ${FW}/src/crosscore_cmd.c
+        ${FW}/src/syringe_pump_api.c
         ${FW}/src/fsm_table.c ${FW}/src/fsm_detect.c
         ${FW}/src/closed_loop.c ${FW}/src/encoder_watch.c ${FW}/src/crosscore_logger.c
     )

@@ -7,7 +7,7 @@
  * filtros de serial_consumer.c. Lo compila y lo usa tools/fsm_gen/fsm_editor.py.
  *
  *   gcc -DENABLE_FSM_TABLE -Istubs -I../../headers -I../../lib/tmc2209 -o core1_live core1_live.c \
- *     ../../src/{cmd_dispatcher,cmd_gate,crosscore_cmd,fsm_table,fsm_detect,closed_loop,encoder_watch,crosscore_logger}.c -lm
+ *     ../../src/{cmd_dispatcher,cmd_gate,crosscore_cmd,syringe_pump_api,fsm_table,fsm_detect,closed_loop,encoder_watch,crosscore_logger}.c -lm
  *
  * Entrada, una orden por línea:
  *   cmd <texto>        comando de la CLI
@@ -107,7 +107,7 @@ static Core1State_t live_dispatch(FsmCtx_t *ctx, Core1State_t state, Core1Event_
     bool row = event != EV_NONE && fsm_accepts(ctx, state, event);
     Core1State_t next = fsm_dispatch(ctx, state, event);
     if (row) {
-        if (event == EV_CMD_START_DISPENSE) s_dose_from_um = fmax(s_plunger_um, P.car_um);
+        if (event == EV_CMD_START_DISPENSE || event == EV_CMD_START_KVO) s_dose_from_um = fmax(s_plunger_um, P.car_um);
         note_change(next, EVENTS[event]);
     }
     return next;
@@ -129,7 +129,8 @@ QueueHandle_t g_core0_event_q, g_serial_q;
 SystemConfig_t g_sys_config = { .thresh_syringe_contact_v = ADC_THRESH_SYRINGE_REACHED_V_DEFAULT,
                                 .thresh_occlusion_v = ADC_THRESH_OCCLUSION_V_DEFAULT,
                                 .thresh_occ_release_v = ADC_THRESH_OCC_RELEASE_V_DEFAULT,
-                                .auto_antibolus_enabled = ANTIBOLUS_AUTO_ENABLED_DEFAULT };
+                                .auto_antibolus_enabled = ANTIBOLUS_AUTO_ENABLED_DEFAULT,
+                                .kvo_rate_dml_h = KVO_RATE_DEFAULT_DMLH };
 volatile bool g_calibration_dirty;
 static Core1CmdMessage_t s_cmds[10];
 static int s_ncmds;
@@ -139,6 +140,7 @@ static void broker(const SystemEvent_t *e) {
     SystemEvent_t ev = *e;
     ev.timestamp_ms = (uint32_t)(P.us / 1000);
     if (ev.id == EV_APP_FSM_STATE) cmd_gate_update_fsm_state((Core1State_t)ev.payload.fsm.state_to);
+    if (ev.id == EV_MOT_ENCODER) cmd_gate_update_position(ev.payload.motion.position_mm);
     print_event(&ev);
 }
 
@@ -159,7 +161,6 @@ bool queue_try_remove(queue_t *q, void *data) {
 TickType_t xTaskGetTickCount(void) { return (TickType_t)(P.us / 1000); }
 BaseType_t xQueueSend(QueueHandle_t q, const void *item, TickType_t wait) { (void)q; (void)wait; broker(item); return pdTRUE; }
 BaseType_t xQueueReceive(QueueHandle_t q, void *item, TickType_t wait) { (void)q; (void)item; (void)wait; return pdFALSE; }
-const PumpContext_t *Pump_GetContext(void) { return NULL; }
 
 void config_set_adc_thresholds(float contact, float occlusion, float release) {
     if (contact > 0) g_sys_config.thresh_syringe_contact_v = contact;
@@ -174,6 +175,11 @@ void config_set_antibolus_mode(bool automatic) {
     g_sys_config.auto_antibolus_enabled = automatic;
     cmd_send_set_antibolus_mode(automatic);
     serial_log("CFG", "abol=%s", automatic ? "AUTO" : "MANUAL");
+}
+
+void config_store_kvo(bool enabled, uint8_t rate_dml_h) {
+    g_sys_config.kvo_enabled = enabled;
+    g_sys_config.kvo_rate_dml_h = rate_dml_h;
 }
 
 /* Red y flash: no existen en la simulación */
@@ -225,7 +231,7 @@ static void reply(void) {
            "\"deadline\":%.1f,\"calibrating\":%s,\"lost\":%d,\"items\":[%.*s]}\n",
            (unsigned long)(P.us / 1000), STATES[s_state], P.moving ? "true" : "false", P.moving ? P.dir * P.v : 0,
            P.car_um, P.enc_count * calc_um_per_pulse(true), gpio_get(LIMIT_SW_START_PIN), gpio_get(LIMIT_SW_END_PIN),
-           force_v(), P.bubble_v, P.vin_v, s_plunger_um, s_plunger_um - s_dose_from_um, c ? c->dispense_target_um : 0,
+           force_v(), P.bubble_v, P.vin_v, s_plunger_um, s_plunger_um - s_dose_from_um, c ? dispense_plan_total_um(&c->plan) : 0,
            deadline, c && c->is_calibrating ? "true" : "false", s_lost, (int)s_len, s_items);
     fflush(stdout);
     s_len = 0;
@@ -270,6 +276,7 @@ static void on_cycle(void) {
 
 int main(void) {
     cmd_gate_init();
+    Pump_SelectSyringe(19.13f, 20.0f); /* la del arranque: core0_main.c */
     P.enc_true = (long)floor(P.car_um / calc_um_per_pulse(true));
     core1_main();
 }

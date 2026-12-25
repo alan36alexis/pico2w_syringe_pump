@@ -32,6 +32,7 @@
 
 #include "core1_main.h"
 #include "closed_loop.h"
+#include "dispense_plan.h"
 #include "encoder_watch.h"
 #include "tmc2209.h"
 
@@ -64,15 +65,31 @@ typedef struct {
     void      (*move_linear_fn)(TMC2209_t *motor, float target_um, float vel_ums);
 
     /* Current command payload (set by core1_main.c when dispatching CMD events) */
-    float      cmd_target_um;
     float      cmd_velocity_ums;
+    DispensePlan_t cmd_plan;
 
-    /* ---- Dispense tracking for pause/resume across occlusion ----
-     * Recorded by act_start_dispense; used by act_resume_dispense to calculate
-     * the remaining distance needed to reach the original target. */
+    /* ---- Dose in progress: up to DISPENSE_MAX_SEGMENTS stretches ----
+     * plan.count == 0 means there is none. STOP, reset, a fault or a limit
+     * switch clear it (fsm_clear_infusion). */
+    DispensePlan_t plan;
+    uint32_t   segment;               /* index of the stretch in progress */
+
+    /* ---- Dispense tracking for segments and pause/resume ----
+     * dispense_target_um is the position planned for the end of the current
+     * segment, measured from the start of the dose. Aiming every segment (and
+     * every resume) at it keeps the errors from adding up. */
     float      dispense_target_um;
     float      dispense_velocity_ums;
     int32_t    dispense_start_encoder_count;
+
+    /* ---- KVO ----
+     * kvo_enabled / kvo_config_ums: configuration (CMD_SET_KVO), read when the
+     * dose ends. kvo_active / kvo_velocity_ums: the KVO in progress, kept
+     * across an occlusion so that resuming returns to it. */
+    bool       kvo_enabled;
+    float      kvo_config_ums;
+    bool       kvo_active;
+    float      kvo_velocity_ums;
 
     /* ---- Syringe engagement position (backward limit for occlusion release) ----
      * Recorded by act_stop_on_contact when the syringe is found (ST_SEARCHING_SYRINGE).
@@ -218,6 +235,20 @@ FsmPolicy_t fsm_default_policy(Core1State_t state, Core1Event_t event);
  */
 void fsm_service_release_deadtime(FsmCtx_t *ctx, Core1State_t state);
 
+/** @brief Olvida la dosis y el KVO en curso. No toca el motor ni la configuración. */
+void fsm_clear_infusion(FsmCtx_t *ctx);
+
+/** @brief Avance de toda la dosis (0-100 %), sumando sus tramos. */
+float fsm_dispense_progress_pct(const FsmCtx_t *ctx);
+
+/**
+ * @brief Detiene el movimiento con rampa si la velocidad lo requiere.
+ *
+ * Corta los pulsos directamente si es nsteps (no tiene rampa) o si va por debajo de
+ * BRAKE_RAMP_MIN_VELOCITY_UMS. El final del frenado llega como iEV_TARGET_REACHED.
+ */
+void fsm_brake(FsmCtx_t *ctx);
+
 /* ---- Guards ---- */
 bool guard_is_calibrating(const FsmCtx_t *ctx);
 bool guard_not_calibrating(const FsmCtx_t *ctx);
@@ -227,5 +258,8 @@ bool guard_resume_has_remaining(const FsmCtx_t *ctx);
 bool guard_resume_is_completed(const FsmCtx_t *ctx);
 bool guard_auto_antibolus_enabled(const FsmCtx_t *ctx);
 bool guard_auto_antibolus_disabled(const FsmCtx_t *ctx);
+bool guard_has_next_segment(const FsmCtx_t *ctx);
+bool guard_kvo_enabled(const FsmCtx_t *ctx);
+bool guard_paused_in_kvo(const FsmCtx_t *ctx);
 
 #endif /* FSM_TABLE_H */

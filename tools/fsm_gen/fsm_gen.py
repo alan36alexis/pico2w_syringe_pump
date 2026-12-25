@@ -32,7 +32,7 @@ GATE_EVENTS = {
     "HOME": "EV_CMD_HOME", "SEARCH_SYRINGE": "EV_CMD_SEARCH_SYRINGE",
     "START_DISPENSE": "EV_CMD_START_DISPENSE", "SEARCH_EOT": "EV_CMD_SEARCH_EOT",
     "CONTINUE_DISPENSE": "EV_CMD_CONTINUE_DISPENSE", "OCC_RELEASE": "EV_CMD_OCC_RELEASE",
-    "RESUME": "EV_CMD_RESUME_DISPENSE", "CALIBRATE": "EV_CMD_CALIBRATE",
+    "RESUME": "EV_CMD_RESUME_DISPENSE", "CALIBRATE": "EV_CMD_CALIBRATE", "START_KVO": "EV_CMD_START_KVO",
 }
 
 START, FAULT, RESET = "ST_UNHOMED", "ST_FAULT", "EV_CMD_RESET"
@@ -52,6 +52,7 @@ PROTECTED_GLOBAL = {
 
 # Sin detección de oclusión la presión no tiene límite (IEC 60601-2-24)
 OCCLUSION = "iEV_OCCLUSION_DETECTED"
+INFUSING = ("ST_DISPENSING", "ST_KVO")
 
 # Sensores que puede usar un detector. "c" es DetInput_t (fsm_detect.h); el umbral va entre min y max.
 SENSORS = {
@@ -88,8 +89,11 @@ ALARMS = {"occlusion": {"c": "EV_ALARM_OCCLUSION", "name": "Oclusión"},
           "eot": {"c": "EV_ALARM_EOT", "name": "Fin de recorrido"}}
 MIN_MOVE_MM = 0.05
 
-# Actions que siguen una dosis: con lo que falta en negativo, el motor retrocedería
-RESUMES, HAS_REMAINING = "act_resume_dispense", "guard_resume_has_remaining"
+# Actions que solo son válidas con su condición. Sin ella, el motor retrocedería (no falta dosis),
+# leería un tramo que no existe o quedaría detenido creyendo que infunde (KVO sin velocidad).
+HAS_REMAINING = "guard_resume_has_remaining"
+NEEDS_GUARD = {"act_resume_dispense": HAS_REMAINING, "act_next_segment": "guard_has_next_segment",
+               "act_dose_to_kvo": "guard_kvo_enabled", "act_resume_kvo": "guard_paused_in_kvo"}
 
 STATE_KEYS = {"id", "name", "desc", "external_entry"}
 EVENT_KEYS = {"id", "name", "desc", "emitted_in"}
@@ -269,6 +273,9 @@ def check_detectors(m, ctx):
         err.append(f"protección ausente: {OCCLUSION} necesita un detector de fuerza sobre un umbral")
     if not any(r["event"] == OCCLUSION for r in rows):
         err.append(f"protección ausente: ningún estado atiende {OCCLUSION}")
+    handled = {r.get("from") for r in rows if r["event"] == OCCLUSION and not r.get("guard")}
+    err += [f"protección ausente: {s['name']} infunde y no atiende {OCCLUSION}"
+            for s in m["states"] if s["name"] in INFUSING and None not in handled and s["name"] not in handled]
     return err, warn
 
 
@@ -320,6 +327,10 @@ def gate_states(gate_c):
     for action, body in re.findall(r"case PUMP_ACTION_(\w+):(.*?)(?=case PUMP_ACTION_|default:)", gate_c, re.S):
         if action in GATE_EVENTS:
             out[GATE_EVENTS[action]] = set(re.findall(r"st == (ST_\w+)", body))
+    # La dosis en tramos tiene su propia función: rechaza si no es ninguno de estos estados
+    plan = re.search(r"cmd_gate_start_dispense\(const DispensePlan_t \*plan\) \{(.*?)\n\}", gate_c, re.S)
+    if plan:
+        out["EV_CMD_START_DISPENSE"] = set(re.findall(r"st != (ST_\w+)", plan.group(1)))
     return out
 
 
@@ -433,9 +444,10 @@ def check_rows(m, ctx):
             err.append(f"{row_name(r)}: lanza un movimiento, pero {r['to']} no atiende {MOVE_END}")
         elif keeps_motor(a) and r.get("from") in runs and r["event"] != MOVE_END:
             err.append(f"{row_name(r)}: el motor sigue en marcha, y {r['to']} no atiende {MOVE_END}")
-        if (a["name"] == RESUMES or any(s["do"] == "dispense_remaining" for s in a.get("steps", []))) \
-                and r.get("guard") != HAS_REMAINING:
-            err.append(f"{row_name(r)}: {a['name']} necesita la condición {HAS_REMAINING}")
+        needs = HAS_REMAINING if any(s["do"] == "dispense_remaining" for s in a.get("steps", [])) \
+            else NEEDS_GUARD.get(a["name"])
+        if needs and r.get("guard") != needs:
+            err.append(f"{row_name(r)}: {a['name']} necesita la condición {needs}")
 
     for s in sorted(states - {r["from"] for r in m["transitions"]}):
         err.append(f"{s}: sin salida propia")

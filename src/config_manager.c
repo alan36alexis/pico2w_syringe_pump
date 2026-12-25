@@ -111,6 +111,10 @@ void config_manager_init(void) {
         if (g_sys_config.thresh_occlusion_v <= 0.0f)       g_sys_config.thresh_occlusion_v       = ADC_THRESH_OCCLUSION_V_DEFAULT;
         if (g_sys_config.thresh_occ_release_v <= 0.0f)     g_sys_config.thresh_occ_release_v     = ADC_THRESH_OCC_RELEASE_V_DEFAULT;
         if (g_sys_config.auto_antibolus_enabled > 1)       g_sys_config.auto_antibolus_enabled   = ANTIBOLUS_AUTO_ENABLED_DEFAULT;
+        // Los equipos ya programados tienen estos dos bytes en 0: KVO desactivado
+        if (g_sys_config.kvo_enabled > 1)                  g_sys_config.kvo_enabled              = 0;
+        if (g_sys_config.kvo_rate_dml_h < KVO_RATE_MIN_DMLH || g_sys_config.kvo_rate_dml_h > KVO_RATE_MAX_DMLH)
+            g_sys_config.kvo_rate_dml_h = KVO_RATE_DEFAULT_DMLH;
         if (g_sys_config.wifi_profile_count > MAX_WIFI_PROFILES) g_sys_config.wifi_profile_count = MAX_WIFI_PROFILES;
 
         // Contar perfiles validos reales en la estructura cargada
@@ -165,6 +169,8 @@ void config_manager_init(void) {
         g_sys_config.thresh_occlusion_v       = ADC_THRESH_OCCLUSION_V_DEFAULT;
         g_sys_config.thresh_occ_release_v     = ADC_THRESH_OCC_RELEASE_V_DEFAULT;
         g_sys_config.auto_antibolus_enabled   = ANTIBOLUS_AUTO_ENABLED_DEFAULT;
+        g_sys_config.kvo_enabled              = 0;
+        g_sys_config.kvo_rate_dml_h           = KVO_RATE_DEFAULT_DMLH;
 
         char unique_id[17];
         pico_get_unique_board_id_string(unique_id, sizeof(unique_id));
@@ -508,4 +514,11 @@ void config_set_antibolus_mode(bool auto_enabled) {
 
     cmd_send_set_antibolus_mode(auto_enabled);
     serial_log("CFG", "abol=%s", auto_enabled ? "AUTO" : "MANUAL");
+}
+
+void config_store_kvo(bool enabled, uint8_t rate_dml_h) {
+    config_lock();
+    g_sys_config.kvo_enabled = enabled ? 1 : 0;
+    g_sys_config.kvo_rate_dml_h = rate_dml_h;
+    config_unlock();
 }

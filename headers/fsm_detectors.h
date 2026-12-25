@@ -8,7 +8,7 @@ static const Detector_t DETECTORS[] = {
     /* Fuerza > umbral de contacto. Se evalúa en: ST_SEARCHING_SYRINGE */
     { iEV_CONTACT_DETECTED, DET_FORCE_V, true,
       DET_THR_CONTACT, 0.0f, 1 },
-    /* Fuerza > umbral de oclusión, 3 lecturas seguidas. Se evalúa en: ST_DISPENSING */
+    /* Fuerza > umbral de oclusión, 3 lecturas seguidas. Se evalúa en: ST_DISPENSING, ST_KVO */
     { iEV_OCCLUSION_DETECTED, DET_FORCE_V, true,
       DET_THR_OCCLUSION, 0.0f, 3 },
     /* Fuerza < umbral de alivio, 3 lecturas seguidas. Se evalúa en: ST_OCCLUSION_RELEASE */

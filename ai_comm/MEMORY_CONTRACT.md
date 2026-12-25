@@ -50,7 +50,8 @@ Definida en `headers/config_manager.h`. **No** es `packed`. Tamaño: **860 bytes
 | 152 | `thresh_occ_release_v` | `float` | Umbral de liberación de oclusión (V) |
 | 156 | `auto_antibolus_enabled` | `uint8_t` | 1 = automático, 0 = manual |
 | 157 | `wifi_profile_count` | `uint8_t` | Perfiles válidos (0..6) |
-| 158 | `_reserved` | `uint8_t[2]` | Alineación |
+| 158 | `kvo_enabled` | `uint8_t` | 1 = seguir en KVO al terminar la dosis |
+| 159 | `kvo_rate_dml_h` | `uint8_t` | Caudal de KVO en décimas de mL/h (1..50) |
 | 160 | `wifi_profiles` | `WifiProfile_t[6]` | 116 bytes por perfil |
 | 856 | `crc` | `uint32_t` | Checksum (ver abajo) |
 
@@ -66,9 +67,13 @@ Definida en `headers/config_manager.h`. **No** es `packed`. Tamaño: **860 bytes
 | `thresh_occlusion_v` | `0.5` V |
 | `thresh_occ_release_v` | `0.3` V |
 | `auto_antibolus_enabled` | `1` |
+| `kvo_enabled` / `kvo_rate_dml_h` | `0` / `10` (1,0 mL/h) |
 | `wifi_profiles` | 2 perfiles de fábrica definidos en `headers/mqtt_client.h` |
 | Red y broker activos | Los del perfil 0 |
 | `device_id` | `bj-` + primeros 8 caracteres del ID único del chip |
+
+Los dos campos de KVO ocupan lo que antes era relleno en 0: un equipo ya programado conserva redes y calibración, y arranca con el
+KVO desactivado. Un caudal fuera de rango se reemplaza por el de fábrica. No quedan bytes libres en la estructura.
 
 Si la configuración es válida pero no tiene ningún perfil, se cargan los 2 de fábrica y se guarda.
 

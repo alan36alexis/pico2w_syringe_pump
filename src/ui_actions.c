@@ -10,6 +10,8 @@
 #include "system_queues.h"
 #include "syringe_pump_api.h"
 #include "ui_state.h"
+#include "config_manager.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -100,6 +102,36 @@ static void ui_report_dispatch_debug(const char *message) {
     CORE0_EMIT(EV_DBG_STRING, dbg_str, dto);
 }
 
+/* Informa la jeringa elegida: con ella se calcula la velocidad de KVO. */
+static bool ui_select_syringe(void) {
+    if (tipo_jeringa < 0 ||
+        (size_t)tipo_jeringa >= sizeof(syringe_ui_profiles) / sizeof(syringe_ui_profiles[0]))
+        return false;
+    const SyringeUiProfile_t *profile = &syringe_ui_profiles[tipo_jeringa];
+    return Pump_SelectSyringe(2.0f * sqrtf(profile->area_mm2 / 3.14159265f), profile->capacity_ml);
+}
+
+/* Avisa en la pantalla de infusión qué pasa al terminar la dosis. Se crea acá porque ui/ la
+ * genera EEZ Studio. */
+void actualizar_texto_kvo(Core1State_t fsm_state) {
+    static lv_obj_t *label = NULL;
+    if (!objects.menu_local_parametros_confirm) return;
+    if (!label) {
+        label = lv_label_create(objects.menu_local_parametros_confirm);
+        lv_obj_set_style_text_font(label, &lv_font_montserrat_12, LV_PART_MAIN);
+        lv_obj_align(label, LV_ALIGN_TOP_MID, 0, 201); // entre el recuadro y los botones
+        lv_label_set_text(label, "");
+    }
+    char text[48];
+    if (fsm_state == ST_KVO)
+        snprintf(text, sizeof(text), "KVO EN CURSO");
+    else if (g_sys_config.kvo_enabled)
+        snprintf(text, sizeof(text), "KVO al terminar: SI (%.1f mL/h)", Pump_GetKvoRate());
+    else
+        snprintf(text, sizeof(text), "KVO al terminar: NO");
+    if (strcmp(text, lv_label_get_text(label)) != 0) lv_label_set_text(label, text);
+}
+
 static bool ui_calculate_dispense_motion(float *target_um, float *velocity_ums) {
     if (!target_um || !velocity_ums || modo_seleccionado < MODO_CONTINUO ||
         modo_seleccionado > MODO_POR_TIEMPO) {
@@ -142,11 +174,6 @@ static bool ui_calculate_dispense_motion(float *target_um, float *velocity_ums) 
         rate_ml_h = volume_ml * 3600.0f / set_tiempo;
         break;
 
-    case MODO_KVO:
-        rate_ml_h = KVO_FLOW_RATE_MLH;
-        if (volume_ml <= 0.0f) volume_ml = profile->capacity_ml;
-        break;
-
     case MODO_PURGA:
         volume_ml = PURGE_VOLUME_ML;
         rate_ml_h = PURGE_FLOW_RATE_MLH;
@@ -162,8 +189,7 @@ static bool ui_calculate_dispense_motion(float *target_um, float *velocity_ums) 
     }
 
     *target_um = Pump_MlToUm(volume_ml, profile->area_mm2);
-    if (metodo_seleccionado == 1 && modo_seleccionado != MODO_PURGA &&
-        modo_seleccionado != MODO_KVO) {
+    if (metodo_seleccionado == 1 && modo_seleccionado != MODO_PURGA) {
         *velocity_ums = Pump_MlPerSecondToUmPerSecond(
             volume_ml / set_tiempo, profile->area_mm2);
     } else {
@@ -689,10 +715,13 @@ void action_reanudar_infusion(lv_event_t *e) {
         return;
     }
 
-    // 2. Si no está dispensando (ej: en reposo o tras haber sido pausada), iniciar/reanudar con fsm_dispense
+    // 2. Si no está dispensando (ej: en reposo o tras haber sido pausada), iniciar con fsm_dispense,
+    //    o con fsm_kvo si se eligió ese modo: no tiene dosis, usa el caudal de config_kvo
+    bool kvo = modo_seleccionado == MODO_KVO && !manual_micrometers_target_selected;
+    bool syringe_ok = ui_select_syringe();
     float target_um = 0.0f;
     float velocity_ums = 0.0f;
-    if (!ui_calculate_dispense_motion(&target_um, &velocity_ums)) {
+    if (kvo ? !syringe_ok : !ui_calculate_dispense_motion(&target_um, &velocity_ums)) {
         char diagnostic[56];
         float requested_rate_ml_h = set_tiempo > 0.0f
             ? set_volumen * 3600.0f / set_tiempo
@@ -707,8 +736,11 @@ void action_reanudar_infusion(lv_event_t *e) {
     }
 
     char command[64];
-    snprintf(command, sizeof(command), "fsm_dispense,%.1f,%.1f",
-             target_um, velocity_ums);
+    if (kvo)
+        snprintf(command, sizeof(command), "fsm_kvo");
+    else // Con un decimal, 0,1 mL/h en una jeringa de 60 mL quedaría en 0,1 um/s en lugar de 0,05
+        snprintf(command, sizeof(command), "fsm_dispense,%.1f,%.3f",
+                 target_um, velocity_ums);
 
     CmdDispatchResult_t result = cmd_dispatch_string(command, CMD_SRC_HMI, -1);
     if (result.accepted) {

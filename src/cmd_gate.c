@@ -3,11 +3,15 @@
 #include "core1_main.h"
 #include "FreeRTOS.h"
 #include "semphr.h"
+#include "system_config.h"
+#include <math.h>
+#include <string.h>
 
 #define DEFAULT_HOME_VEL_UMS    1500.0f
 #define DEFAULT_SEARCH_VEL_UMS   200.0f
 
 static volatile Core1State_t s_fsm_state = ST_UNHOMED;
+static volatile float s_position_mm = 0.0f; // desde LSW_START; la escribe solo el broker
 static SemaphoreHandle_t s_mutex = NULL;
 
 void cmd_gate_init(void) {
@@ -35,6 +39,36 @@ const PumpContext_t *cmd_gate_get_context(void) {
     return Pump_GetContext();
 }
 
+void cmd_gate_update_position(float position_mm) {
+    s_position_mm = position_mm;
+}
+
+/** Recorrido desde el carro hasta LSW_END, con la calibración activa. */
+static float remaining_travel_um(void) {
+    int32_t counts = calibration_max_encoder_count > 0 ? calibration_max_encoder_count
+                                                       : MAX_TRAVEL_ENCODER_COUNT;
+    return (float)counts * calc_um_per_pulse(USE_QUADRATURE_ENCODER) - s_position_mm * 1000.0f;
+}
+
+const char *cmd_gate_start_dispense(const DispensePlan_t *plan) {
+    if (plan->count == 0 || plan->count > DISPENSE_MAX_SEGMENTS)
+        return "bad_format";
+    for (uint32_t i = 0; i < plan->count; i++) {
+        float um = plan->seg[i].um, ums = plan->seg[i].ums;
+        // Negado para que un NaN también se rechace
+        if (!(isfinite(um) && isfinite(ums) && ums > 0.0f && um >= DISPENSE_MIN_SEGMENT_UM &&
+              um / ums >= DISPENSE_MIN_SEGMENT_S))
+            return "bad_format";
+    }
+
+    Core1State_t st = cmd_gate_get_fsm_state();
+    if (st != ST_SYRINGE_ENGAGED && st != ST_SET_NEW_DISPENSE && st != ST_KVO)
+        return "invalid_state";
+    if (dispense_plan_total_um(plan) > remaining_travel_um())
+        return "exceeds_travel";
+    return cmd_send_start_dispense(plan) ? "ok" : "queue_full";
+}
+
 bool cmd_gate_execute(PumpAction_t action, float param1, float param2) {
     Core1State_t st = cmd_gate_get_fsm_state();
 
@@ -52,9 +86,17 @@ bool cmd_gate_execute(PumpAction_t action, float param1, float param2) {
             return cmd_send_search_syringe(param1 > 0.0f ? param1 : DEFAULT_SEARCH_VEL_UMS);
         break;
 
-    case PUMP_ACTION_START_DISPENSE:
-        if (st == ST_SYRINGE_ENGAGED)
-            return cmd_send_start_dispense(param1, param2);
+    case PUMP_ACTION_START_DISPENSE: {
+        DispensePlan_t plan = { .count = 1, .seg = {{ .um = param1, .ums = param2 }} };
+        return strcmp(cmd_gate_start_dispense(&plan), "ok") == 0;
+    }
+
+    case PUMP_ACTION_START_KVO:
+        /* En ST_DISPENSING no: cortaría la dosis. Ahí se usa config_kvo. */
+        if (param1 > 0.0f &&
+            (st == ST_SYRINGE_ENGAGED || st == ST_DISPENSE_COMPLETED ||
+             st == ST_SET_NEW_DISPENSE || st == ST_KVO))
+            return cmd_send_start_kvo(param1);
         break;
 
     case PUMP_ACTION_STOP:
@@ -71,7 +113,7 @@ bool cmd_gate_execute(PumpAction_t action, float param1, float param2) {
         break;
 
     case PUMP_ACTION_CONTINUE_DISPENSE:
-        if (st == ST_DISPENSE_COMPLETED || st == ST_SET_NEW_DISPENSE)
+        if (st == ST_DISPENSE_COMPLETED)
             return cmd_send_continue_dispense();
         break;
 

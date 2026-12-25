@@ -84,8 +84,16 @@ static const Transition_t TRANSITIONS[] = {
     /* --- ST_SYRINGE_ENGAGED: Émbolo en contacto --- */
     { ST_SYRINGE_ENGAGED, EV_CMD_START_DISPENSE, ST_DISPENSING,
       act_start_dispense, NULL },
+    { ST_SYRINGE_ENGAGED, EV_CMD_START_KVO, ST_KVO,
+      act_start_kvo, NULL },
 
     /* --- ST_DISPENSING: Infundiendo --- */
+    /* End of a segment: go on with the next one. The order of these three rows matters. */
+    { ST_DISPENSING, iEV_TARGET_REACHED, ST_DISPENSING,
+      act_next_segment, guard_has_next_segment },
+    /* The flag is read here, so config_kvo can change it during the dose. */
+    { ST_DISPENSING, iEV_TARGET_REACHED, ST_KVO,
+      act_dose_to_kvo, guard_kvo_enabled },
     /* no CL correction needed (Commit 4 handles loop case) */
     { ST_DISPENSING, iEV_TARGET_REACHED, ST_DISPENSE_COMPLETED,
       act_dispense_target_reached, NULL },
@@ -101,10 +109,16 @@ static const Transition_t TRANSITIONS[] = {
       act_search_eot, NULL },
     { ST_DISPENSE_COMPLETED, EV_CMD_HOME, ST_HOMING,
       act_home_start, NULL },
+    { ST_DISPENSE_COMPLETED, EV_CMD_START_KVO, ST_KVO,
+      act_start_kvo, NULL },
 
     /* --- ST_SET_NEW_DISPENSE: Espera una dosis nueva --- */
     { ST_SET_NEW_DISPENSE, EV_CMD_START_DISPENSE, ST_DISPENSING,
       act_start_dispense, NULL },
+    { ST_SET_NEW_DISPENSE, EV_CMD_START_KVO, ST_KVO,
+      act_start_kvo, NULL },
+    { ST_SET_NEW_DISPENSE, EV_CMD_RESET, ST_UNHOMED,
+      act_reset_to_unhomed, NULL },
 
     /* --- ST_SEARCHING_EOT: Busca el switch de fin --- */
     /* Layer 1 (Commit 3): motor ran full stroke without triggering LSW_END */
@@ -156,8 +170,14 @@ static const Transition_t TRANSITIONS[] = {
     /* --- ST_OCCLUSION_PAUSED: Aliviada, espera reanudar --- */
     { ST_OCCLUSION_PAUSED, EV_CMD_RESET, ST_UNHOMED,
       act_reset_to_unhomed, NULL },
+    { ST_OCCLUSION_PAUSED, EV_CMD_RESUME_DISPENSE, ST_KVO,
+      act_resume_kvo, guard_paused_in_kvo },
     { ST_OCCLUSION_PAUSED, EV_CMD_RESUME_DISPENSE, ST_DISPENSING,
       act_resume_dispense, guard_resume_has_remaining },
+    { ST_OCCLUSION_PAUSED, EV_CMD_RESUME_DISPENSE, ST_DISPENSING,
+      act_next_segment, guard_has_next_segment },
+    { ST_OCCLUSION_PAUSED, EV_CMD_RESUME_DISPENSE, ST_KVO,
+      act_dose_to_kvo, guard_kvo_enabled },
     { ST_OCCLUSION_PAUSED, EV_CMD_RESUME_DISPENSE, ST_DISPENSE_COMPLETED,
       act_resume_dispense_complete, guard_resume_is_completed },
 
@@ -170,6 +190,21 @@ static const Transition_t TRANSITIONS[] = {
     /* --- ST_FAULT: Motor cortado --- */
     { ST_FAULT, EV_CMD_RESET, ST_UNHOMED,
       act_reset_to_unhomed, NULL },
+
+    /* --- ST_KVO: Mantiene la vía abierta --- */
+    /* New dose without homing: the carriage never left the plunger. */
+    { ST_KVO, EV_CMD_START_DISPENSE, ST_DISPENSING,
+      act_start_dispense, NULL },
+    /* Changes the speed. */
+    { ST_KVO, EV_CMD_START_KVO, ST_KVO,
+      act_start_kvo, NULL },
+    { ST_KVO, EV_CMD_RESET, ST_UNHOMED,
+      act_reset_to_unhomed, NULL },
+    { ST_KVO, iEV_OCCLUSION_DETECTED, ST_OCCLUSION_STOPPING,
+      act_abort_occlusion, NULL },
+    /* Layer 1: the motor ran the full stroke without triggering LSW_END */
+    { ST_KVO, iEV_TARGET_REACHED, ST_FAULT,
+      act_fault_stop, NULL },
 };
 
 #endif /* FSM_ROWS_H */

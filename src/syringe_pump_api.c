@@ -1,4 +1,6 @@
 #include "syringe_pump_api.h"
+#include "cmd_gate.h"
+#include "config_manager.h"
 #include "crosscore_cmd.h"
 #include "system_config.h"
 #include "core1_main.h"
@@ -72,6 +74,7 @@ bool Pump_SelectSyringe(float internal_diameter_mm, float max_capacity_ml) {
     syringe_area_mm2 = PI * radius_mm * radius_mm;
     
     syringe_selected = true;
+    Pump_SyncKvo(); // La velocidad de KVO depende del área
     return true;
 }
 
@@ -84,6 +87,7 @@ void Pump_ResetSyringe(void) {
     current_syringe.internal_diameter_mm = 0.0f;
     current_syringe.max_capacity_ml = 0.0f;
     syringe_area_mm2 = 0.0f;
+    Pump_SyncKvo();
     
     ctx.target_volume_ml = 0.0f;
     ctx.infused_volume_ml = 0.0f;
@@ -149,20 +153,38 @@ bool Pump_Mode_Purge(void) {
 }
 
 bool Pump_Mode_KVO(void) {
-    if (!syringe_selected) return false;
-    
-    float kvo_rate = KVO_FLOW_RATE_MLH;
-    
-    float remaining_in_syringe = current_syringe.max_capacity_ml - ctx.infused_volume_ml;
-    if (remaining_in_syringe <= 0.0f) return false; // Syringe is completely empty
-    
-    float velocity_ums = Pump_MlPerHourToUmPerSecond(kvo_rate, syringe_area_mm2);
-    float target_um = Pump_MlToUm(remaining_in_syringe, syringe_area_mm2);
-    
+    if (!cmd_gate_execute(PUMP_ACTION_START_KVO, Pump_GetKvoVelocityUms(), 0.0f)) return false;
     ctx.state = PUMP_STATE_KVO;
-    ctx.current_rate_ml_h = kvo_rate;
-    
-    return cmd_send_move_linear_um(target_um, velocity_ums);
+    ctx.current_rate_ml_h = Pump_GetKvoRate();
+    return true;
+}
+
+float Pump_GetKvoRate(void) {
+    return (float)g_sys_config.kvo_rate_dml_h / 10.0f;
+}
+
+float Pump_GetKvoVelocityUms(void) {
+    return syringe_selected ? Pump_MlPerHourToUmPerSecond(Pump_GetKvoRate(), syringe_area_mm2) : 0.0f;
+}
+
+bool Pump_IsKvoVelocity(float velocity_ums) {
+    // Margen de 1 %: el comando trae la velocidad redondeada
+    const float per_dml_h = Pump_MlPerHourToUmPerSecond(0.1f, syringe_area_mm2);
+    return syringe_selected && velocity_ums >= per_dml_h * KVO_RATE_MIN_DMLH * 0.99f &&
+           velocity_ums <= per_dml_h * KVO_RATE_MAX_DMLH * 1.01f;
+}
+
+void Pump_SyncKvo(void) {
+    cmd_send_set_kvo(g_sys_config.kvo_enabled != 0, Pump_GetKvoVelocityUms());
+}
+
+bool Pump_SetKvo(bool enabled, float rate_ml_h) {
+    const float dml_h = roundf(rate_ml_h * 10.0f);
+    if (!(dml_h >= KVO_RATE_MIN_DMLH && dml_h <= KVO_RATE_MAX_DMLH)) return false;
+    config_store_kvo(enabled, (uint8_t)dml_h);
+    Pump_SyncKvo();
+    serial_log("CFG", "kvo=%s q=%.1f", enabled ? "ON" : "OFF", Pump_GetKvoRate());
+    return true;
 }
 
 bool Pump_Stop(void) {
@@ -216,10 +238,7 @@ void Pump_CheckAlarms(void) {
         if (ctx.infused_volume_ml >= ctx.target_volume_ml) {
             if (!ctx.alarms.end_of_infusion) {
                 ctx.alarms.end_of_infusion = true;
-                // IEC 60601-2-24: Drop to KVO automatically when infusion ends
-                if (ctx.state != PUMP_STATE_KVO && ctx.state != PUMP_STATE_ALARM) {
-                    Pump_Mode_KVO();
-                }
+                // El paso a KVO lo decide la FSM de Core 1 (config_kvo)
             }
         } else {
             ctx.alarms.end_of_infusion = false;

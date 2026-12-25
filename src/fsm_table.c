@@ -49,7 +49,8 @@
 
 /* Set the Layer-3 deadline for a move of |dist_um| at vel_ums. */
 #define SET_DEADLINE(ctx, dist_um, vel_ums) do {                               \
-    uint32_t _t_nom = (uint32_t)(fabsf(dist_um) / (vel_ums) * 1000.0f);       \
+    uint32_t _t_nom = (uint32_t)fminf(fabsf(dist_um) / (vel_ums) * 1000.0f,   \
+                                      DEADLINE_MAX_NOMINAL_MS);                \
     (ctx)->deadline_ms    = to_ms_since_boot(get_absolute_time())              \
                           + DEADLINE_K * _t_nom + DEADLINE_FLOOR_MS;           \
     (ctx)->deadline_active = true;                                              \
@@ -74,6 +75,89 @@ static void schedule_release(FsmCtx_t *ctx, int32_t steps) {
                          + LSW_REVERSAL_DEAD_TIME_MS;
 }
 
+void fsm_brake(FsmCtx_t *ctx) {
+    if (ctx->motor->mode == TMC2209_MODE_NSTEPS ||
+        ctx->scl->expected_target_velocity_ums < BRAKE_RAMP_MIN_VELOCITY_UMS)
+        tmc2209_stop(ctx->motor);
+    else
+        tmc2209_abort_profile_dma(ctx->motor);
+}
+
+static inline void do_move(FsmCtx_t *ctx, float um, float vel_ums) {
+    closed_loop_init_move(ctx->scl, um, vel_ums, ctx->current_encoder_count);
+    ctx->move_linear_fn(ctx->motor, um, vel_ums);
+    SET_DEADLINE(ctx, um, vel_ums);
+}
+
+/* -------------------------------------------------------------------------
+ * Dosis en tramos y KVO
+ * ------------------------------------------------------------------------- */
+
+void fsm_clear_infusion(FsmCtx_t *ctx) {
+    ctx->plan.count = 0;
+    ctx->segment    = 0;
+    ctx->kvo_active = false;
+}
+
+/* Sin encoder no se sabe cuánto avanzó la dosis y cada tramo repetiría los anteriores. */
+_Static_assert(ENABLE_ENCODER, "Las dosis en tramos y la reanudación necesitan el encoder");
+
+static float calc_dispense_moved_um(const FsmCtx_t *ctx) {
+    return (float)(ctx->current_encoder_count - ctx->dispense_start_encoder_count) *
+           calc_um_per_pulse(ctx->use_quadrature);
+}
+
+static float calc_dispense_remaining_um(const FsmCtx_t *ctx) {
+    return ctx->dispense_target_um - calc_dispense_moved_um(ctx);
+}
+
+/* Posición prevista al final de un tramo, desde el inicio de la dosis. */
+static float plan_target_um(const FsmCtx_t *ctx, uint32_t segment) {
+    float um = 0.0f;
+    for (uint32_t i = 0; i <= segment; i++) um += ctx->plan.seg[i].um;
+    return um;
+}
+
+/* Próximo tramo con recorrido por delante; plan.count si no queda ninguno. */
+static uint32_t next_segment(const FsmCtx_t *ctx) {
+    uint32_t i = ctx->segment + 1;
+    while (i < ctx->plan.count &&
+           plan_target_um(ctx, i) - calc_dispense_moved_um(ctx) <= CORRECTION_DEADBAND_UM)
+        i++;
+    return i < ctx->plan.count ? i : ctx->plan.count;
+}
+
+static void run_segment(FsmCtx_t *ctx, uint32_t segment) {
+    ctx->segment = segment;
+    ctx->dispense_target_um    = plan_target_um(ctx, segment);
+    ctx->dispense_velocity_ums = ctx->plan.seg[segment].ums;
+    float um = calc_dispense_remaining_um(ctx);
+    LOG_DEBUG("[FSM]: seg=%lu/%lu um=%.1f v=%.2f", (unsigned long)(segment + 1),
+              (unsigned long)ctx->plan.count, um, ctx->dispense_velocity_ums);
+    do_move(ctx, um, ctx->dispense_velocity_ums);
+}
+
+static void run_kvo(FsmCtx_t *ctx, float vel_ums) {
+    fsm_clear_infusion(ctx);
+    ctx->kvo_active       = true;
+    ctx->kvo_velocity_ums = vel_ums;
+    LOG_DEBUG("[FSM]: kvo=RUN v=%.3f", vel_ums);
+    do_move(ctx, KVO_TRAVEL_UM, vel_ums);
+}
+
+float fsm_dispense_progress_pct(const FsmCtx_t *ctx) {
+    float total = dispense_plan_total_um(&ctx->plan);
+    if (total <= 0.0f) return 0.0f;
+    return fminf(fmaxf(calc_dispense_moved_um(ctx) / total * 100.0f, 0.0f), 100.0f);
+}
+
+/* LSW_END con una infusión en curso: el paciente deja de recibir la droga. */
+static void end_infusion_at_lsw(FsmCtx_t *ctx) {
+    if (ctx->state == ST_DISPENSING || ctx->state == ST_KVO || ctx->state == ST_OCCLUSION_STOPPING)
+        logger_send_alarm(EV_ALARM_EOT, 3, ctx->state, 0.0f);
+    fsm_clear_infusion(ctx);
+}
+
 /* -------------------------------------------------------------------------
  * Action functions (Commit 4 — real driver calls)
  * ------------------------------------------------------------------------- */
@@ -87,6 +171,7 @@ static void act_stub(FsmCtx_t *ctx) { (void)ctx; }
  * ST_RELEASING_LSW_START would fire incorrectly on the next homing sequence. */
 static void act_reset_to_unhomed(FsmCtx_t *ctx) {
     tmc2209_stop(ctx->motor);
+    fsm_clear_infusion(ctx);
     ctx->is_calibrating  = false;
     ctx->deadline_active = false;
     ctx->has_syringe_contact = false;
@@ -106,7 +191,8 @@ static void act_abort_brake_start(FsmCtx_t *ctx) {
     RESET_ENCODER_VIA_CTX(ctx);
     ctx->has_syringe_contact = false;
     ctx->syringe_start_encoder_count = 0;
-    tmc2209_abort_profile_dma(ctx->motor);
+    fsm_clear_infusion(ctx);
+    fsm_brake(ctx);
     SET_DEADLINE_FIXED(ctx, BRAKE_DEADLINE_MS);
 }
 
@@ -120,7 +206,8 @@ static void act_abort_brake_end(FsmCtx_t *ctx) {
         ctx->on_calibration_complete_fn(ctx->current_encoder_count);
     }
     ctx->is_calibrating = false;
-    tmc2209_abort_profile_dma(ctx->motor);
+    end_infusion_at_lsw(ctx);
+    fsm_brake(ctx);
     SET_DEADLINE_FIXED(ctx, BRAKE_DEADLINE_MS);
 }
 
@@ -130,6 +217,7 @@ static void act_release_lsw_start(FsmCtx_t *ctx) {
     RESET_ENCODER_VIA_CTX(ctx);
     ctx->has_syringe_contact = false;
     ctx->syringe_start_encoder_count = 0;
+    fsm_clear_infusion(ctx);
     tmc2209_stop(ctx->motor);
     schedule_release(ctx, 1000000);
     SET_DEADLINE_FIXED(ctx, LSW_RELEASE_DEADLINE_MS);
@@ -144,6 +232,7 @@ static void act_release_lsw_end(FsmCtx_t *ctx) {
         ctx->on_calibration_complete_fn(ctx->current_encoder_count);
     }
     ctx->is_calibrating = false;
+    end_infusion_at_lsw(ctx);
     tmc2209_stop(ctx->motor);
     schedule_release(ctx, -1000000);
     SET_DEADLINE_FIXED(ctx, LSW_RELEASE_DEADLINE_MS);
@@ -152,6 +241,7 @@ static void act_release_lsw_end(FsmCtx_t *ctx) {
 /* Layer 1 / ENCODER_FAULT / stall / timeout: safe stop. */
 static void act_fault_stop(FsmCtx_t *ctx) {
     tmc2209_stop(ctx->motor);
+    fsm_clear_infusion(ctx);
     ctx->deadline_active = false;
 }
 
@@ -227,8 +317,8 @@ static void act_stop_on_contact(FsmCtx_t *ctx) {
 }
 
 static void act_start_dispense(FsmCtx_t *ctx) {
-    ctx->dispense_target_um = ctx->cmd_target_um;
-    ctx->dispense_velocity_ums = ctx->cmd_velocity_ums;
+    fsm_clear_infusion(ctx);
+    ctx->plan = ctx->cmd_plan;
     ctx->dispense_start_encoder_count = ctx->current_encoder_count;
 
     if (!ctx->has_syringe_contact) {
@@ -236,11 +326,20 @@ static void act_start_dispense(FsmCtx_t *ctx) {
         ctx->has_syringe_contact = true;
     }
 
-    closed_loop_init_move(ctx->scl, ctx->cmd_target_um, ctx->cmd_velocity_ums,
-                          ctx->current_encoder_count);
-    ctx->move_linear_fn(ctx->motor, ctx->cmd_target_um, ctx->cmd_velocity_ums);
-    SET_DEADLINE(ctx, ctx->cmd_target_um, ctx->cmd_velocity_ums);
+    run_segment(ctx, 0);
 }
+
+/* El tramo terminó (o ya no le queda recorrido al reanudar): sigue con el próximo. */
+static void act_next_segment(FsmCtx_t *ctx) { run_segment(ctx, next_segment(ctx)); }
+
+/* KVO pedido con fsm_kvo: cmd_gate ya resolvió la velocidad. */
+static void act_start_kvo(FsmCtx_t *ctx) { run_kvo(ctx, ctx->cmd_velocity_ums); }
+
+/* KVO al terminar la dosis, con la velocidad configurada. */
+static void act_dose_to_kvo(FsmCtx_t *ctx) { run_kvo(ctx, ctx->kvo_config_ums); }
+
+/* Después de una oclusión, a la velocidad que tenía. */
+static void act_resume_kvo(FsmCtx_t *ctx) { run_kvo(ctx, ctx->kvo_velocity_ums); }
 
 /* CL correction check is intercepted by core1_main.c before iEV_TARGET_REACHED
  * reaches the FSM: only dispatched when CL is satisfied.  This action just
@@ -250,7 +349,7 @@ static void act_dispense_target_reached(FsmCtx_t *ctx) {
 }
 
 static void act_abort_occlusion(FsmCtx_t *ctx) {
-    tmc2209_abort_profile_dma(ctx->motor);
+    fsm_brake(ctx);
     ctx->deadline_active = false;
     if (ctx->scl) {
         ctx->scl->waiting_for_correction = false;
@@ -320,13 +419,6 @@ static void act_stop_occ_paused(FsmCtx_t *ctx) {
     }
 }
 
-static float calc_dispense_remaining_um(const FsmCtx_t *ctx) {
-    float um_per_pulse = calc_um_per_pulse(ctx->use_quadrature);
-    int32_t delta_counts = ctx->current_encoder_count - ctx->dispense_start_encoder_count;
-    float net_moved_um = (float)delta_counts * um_per_pulse;
-    return ctx->dispense_target_um - net_moved_um;
-}
-
 static void act_resume_dispense_complete(FsmCtx_t *ctx) {
     tmc2209_stop(ctx->motor);
     ctx->deadline_active = false;
@@ -340,17 +432,10 @@ static void act_resume_dispense_complete(FsmCtx_t *ctx) {
  * and current encoder position (taking into account any reverse release move). */
 static void act_resume_dispense(FsmCtx_t *ctx) {
     float remaining_um = calc_dispense_remaining_um(ctx);
-    float um_per_pulse = calc_um_per_pulse(ctx->use_quadrature);
-    int32_t delta_counts = ctx->current_encoder_count - ctx->dispense_start_encoder_count;
-    float net_moved_um = (float)delta_counts * um_per_pulse;
 
     LOG_DEBUG("[FSM]: resume=RUN rem=%.1f net=%.1f v=%.1f",
-              remaining_um, net_moved_um, ctx->dispense_velocity_ums);
-
-    closed_loop_init_move(ctx->scl, remaining_um, ctx->dispense_velocity_ums,
-                          ctx->current_encoder_count);
-    ctx->move_linear_fn(ctx->motor, remaining_um, ctx->dispense_velocity_ums);
-    SET_DEADLINE(ctx, remaining_um, ctx->dispense_velocity_ums);
+              remaining_um, calc_dispense_moved_um(ctx), ctx->dispense_velocity_ums);
+    do_move(ctx, remaining_um, ctx->dispense_velocity_ums);
 }
 
 static void act_manual_stop(FsmCtx_t *ctx) {
@@ -387,6 +472,10 @@ bool guard_resume_is_completed(const FsmCtx_t *ctx) {
 bool guard_auto_antibolus_enabled(const FsmCtx_t *ctx)  { return ctx->auto_antibolus; }
 bool guard_auto_antibolus_disabled(const FsmCtx_t *ctx) { return !ctx->auto_antibolus; }
 
+bool guard_has_next_segment(const FsmCtx_t *ctx) { return next_segment(ctx) < ctx->plan.count; }
+bool guard_kvo_enabled(const FsmCtx_t *ctx) { return ctx->kvo_enabled && ctx->kvo_config_ums > 0.0f; }
+bool guard_paused_in_kvo(const FsmCtx_t *ctx) { return ctx->kvo_active; }
+
 /* -------------------------------------------------------------------------
  * Bloques de las acciones que se arman en fsm.json (fsm_actions.h, generado)
  * ------------------------------------------------------------------------- */
@@ -400,17 +489,8 @@ static inline void do_stop(FsmCtx_t *ctx) {
 /* El final del frenado llega como iEV_TARGET_REACHED. */
 static inline void do_brake(FsmCtx_t *ctx) {
     ctx->scl->waiting_for_correction = false;
-    if (ctx->motor->mode == TMC2209_MODE_NSTEPS)
-        tmc2209_stop(ctx->motor); /* sin rampa: abort solo actúa sobre perfiles DMA */
-    else
-        tmc2209_abort_profile_dma(ctx->motor);
+    fsm_brake(ctx);
     SET_DEADLINE_FIXED(ctx, BRAKE_DEADLINE_MS);
-}
-
-static inline void do_move(FsmCtx_t *ctx, float um, float vel_ums) {
-    closed_loop_init_move(ctx->scl, um, vel_ums, ctx->current_encoder_count);
-    ctx->move_linear_fn(ctx->motor, um, vel_ums);
-    SET_DEADLINE(ctx, um, vel_ums);
 }
 
 static inline void do_dispense_remaining(FsmCtx_t *ctx) { act_resume_dispense(ctx); }

@@ -3,6 +3,7 @@
 #include "mqtt_client.h"
 #include "mqtt_topics.h"
 #include "system_config.h"
+#include "config_manager.h"
 #include <stdio.h>
 #include <stdint.h>
 
@@ -179,13 +180,15 @@ static void publish_session(void) {
              "\"rate_ml_h\":%.1f,\"elapsed_s\":%u,"
              "\"pressure_mmhg\":%.1f,\"position_mm\":%.2f,"
              "\"speed_ums\":%.1f,\"progress_pct\":%.1f,"
-             "\"power_mode\":\"%s\",\"charging\":%u,\"battery_pct\":%s}",
+             "\"power_mode\":\"%s\",\"charging\":%u,\"battery_pct\":%s,"
+             "\"kvo_en\":%u,\"kvo_ml_h\":%.1f}",
              (unsigned)s_snap.session_id, (unsigned)s_snap.fsm_state,
              s_snap.infused_volume_ml, s_snap.target_volume_ml,
              s_snap.rate_ml_h, (unsigned)s_snap.elapsed_s,
              s_snap.pressure_mmhg, s_snap.position_mm,
              s_snap.encoder_speed_ums, s_snap.progress_pct,
-             mode, (s_snap.power_flags & POWER_FLAG_CHARGING) ? 1u : 0u, pct);
+             mode, (s_snap.power_flags & POWER_FLAG_CHARGING) ? 1u : 0u, pct,
+             (unsigned)g_sys_config.kvo_enabled, (float)g_sys_config.kvo_rate_dml_h / 10.0f);
     mqtt_client_publish(topic_telemetry_session(), buf);
 }
 

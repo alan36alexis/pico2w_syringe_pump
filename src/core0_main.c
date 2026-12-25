@@ -400,6 +400,7 @@ static void task_init(void *params) {
 
   // Sincronizar modo anti-bolus inicial hacia Core 1
   cmd_send_set_antibolus_mode(g_sys_config.auto_antibolus_enabled != 0);
+  Pump_SyncKvo();
 
   // Restaurar la calibracion persistida como valor activo. Core 1 arranca
   // antes de que la config este cargada, asi que se publica desde aqui
@@ -617,7 +618,7 @@ static void task_tft(void *params) {
     if (state.fsm_state == ST_DISPENSING) {
       progress_pct = state.progress_pct;
       update_progress = true;
-    } else if (state.fsm_state == ST_DISPENSE_COMPLETED) {
+    } else if (state.fsm_state == ST_DISPENSE_COMPLETED || state.fsm_state == ST_KVO) {
       progress_pct = 100.0f;
       update_progress = true;
     } else if (state.session_data_valid) {
@@ -631,6 +632,7 @@ static void task_tft(void *params) {
 
      // --- Actualización del medidor de oclusión ---
     actualizar_porcentaje_oclusion(state.frc_sense_v);
+    actualizar_texto_kvo(state.fsm_state);
 
     if (update_progress) {
       if (progress_pct < 0.0f) progress_pct = 0.0f;

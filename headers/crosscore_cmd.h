@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include "dispense_plan.h"
 #include "pico/util/queue.h"
 
 // Define the queue that will pass commands from Core 0 to Core 1
@@ -29,6 +30,8 @@ typedef enum {
     CMD_ENC_RESET,
     CMD_SET_ADC_THRESHOLDS,
     CMD_SET_ANTIBOLUS_MODE,
+    CMD_START_KVO,
+    CMD_SET_KVO,
     // Add more commands here as needed
 } Core1CmdID_t;
 
@@ -59,10 +62,14 @@ typedef struct {
             int32_t nsteps;
             float freq_hz;
         } move_nsteps;
+        DispensePlan_t start_dispense;
         struct {
-            float target_um;
-            float target_velocity_ums;
-        } start_dispense;
+            float velocity_ums;
+        } start_kvo;
+        struct {
+            bool  enabled;            /* Al terminar la dosis pasa a KVO */
+            float velocity_ums;       /* 0 = sin jeringa seleccionada: no pasa a KVO */
+        } kvo_config;
         struct {
             float move_velocity_ums;  /* Fase 1: buscar LSW_START (0 = default) */
             float seek_velocity_ums;  /* Fase 2: buscar LSW_END   (0 = default) */
@@ -100,7 +107,8 @@ bool cmd_send_stop_immediate(void);
 // FSM Commands
 bool cmd_send_home(float velocity_ums);
 bool cmd_send_search_syringe(float velocity_ums);
-bool cmd_send_start_dispense(float target_um, float target_velocity_ums);
+bool cmd_send_start_dispense(const DispensePlan_t *plan);
+bool cmd_send_start_kvo(float velocity_ums);
 bool cmd_send_search_eot(void);
 bool cmd_send_reset(void);
 bool cmd_send_continue_dispense(void);
@@ -110,5 +118,6 @@ bool cmd_send_calibrate(float move_velocity_ums, float seek_velocity_ums);
 bool cmd_send_enc_reset(void);
 bool cmd_send_set_adc_thresholds(float v_syringe, float v_occlusion, float v_release);
 bool cmd_send_set_antibolus_mode(bool auto_enabled);
+bool cmd_send_set_kvo(bool enabled, float velocity_ums);
 
 #endif // CROSSCORE_CMD_H

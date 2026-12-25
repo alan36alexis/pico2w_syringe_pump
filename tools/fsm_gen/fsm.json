@@ -22,7 +22,8 @@
     {"id": 17, "name": "ST_CALIB_SEEK_START", "desc": "Calibración: va al inicio"},
     {"id": 18, "name": "ST_CALIB_SEEK_END", "desc": "Calibración: va al fin"},
     {"id": 19, "name": "ST_BRAKING_LSW_START", "desc": "Frena sobre el inicio"},
-    {"id": 20, "name": "ST_BRAKING_LSW_END", "desc": "Frena sobre el fin"}
+    {"id": 20, "name": "ST_BRAKING_LSW_END", "desc": "Frena sobre el fin"},
+    {"id": 21, "name": "ST_KVO", "desc": "Mantiene la vía abierta"}
   ],
   "events": [
     {"id": 0, "name": "EV_NONE", "desc": "Sin evento"},
@@ -46,7 +47,8 @@
     {"id": 18, "name": "iEV_OCC_RELEASED", "desc": "Fuerza bajo el umbral de alivio"},
     {"id": 19, "name": "iEV_LSW_END_CONTINUE", "desc": "Sin emisor ni transiciones", "emitted_in": []},
     {"id": 20, "name": "iEV_ENCODER_STALL", "desc": "Layer 2: el encoder no acompaña al motor"},
-    {"id": 21, "name": "iEV_TIMEOUT", "desc": "Layer 3: venció el plazo del movimiento"}
+    {"id": 21, "name": "iEV_TIMEOUT", "desc": "Layer 3: venció el plazo del movimiento"},
+    {"id": 22, "name": "EV_CMD_START_KVO", "desc": "fsm_kvo"}
   ],
   "detectors": [
     {"event": "iEV_CONTACT_DETECTED", "sensor": "force", "op": ">", "threshold": "contact", "samples": 1},
@@ -56,10 +58,10 @@
   "actions": [
     {"name": "act_stub", "desc": "Ninguna"},
     {"name": "act_reset_to_unhomed", "desc": "Detiene y limpia calibración y contacto"},
-    {"name": "act_abort_brake_start", "desc": "Pone el encoder en cero y frena con rampa", "moves": "rev"},
-    {"name": "act_abort_brake_end", "desc": "Guarda el recorrido si calibraba y frena con rampa", "moves": "fwd"},
+    {"name": "act_abort_brake_start", "desc": "Pone el encoder en cero y frena", "moves": "rev"},
+    {"name": "act_abort_brake_end", "desc": "Guarda el recorrido si calibraba, avisa si infundía y frena", "moves": "fwd"},
     {"name": "act_release_lsw_start", "desc": "Pone el encoder en cero y programa la salida del switch", "moves": "fwd"},
-    {"name": "act_release_lsw_end", "desc": "Guarda el recorrido si calibraba y programa la salida del switch", "moves": "rev"},
+    {"name": "act_release_lsw_end", "desc": "Guarda el recorrido si calibraba, avisa si infundía y programa la salida del switch", "moves": "rev"},
     {"name": "act_fault_stop", "desc": "Corta los pulsos del motor"},
     {"name": "act_home_start", "desc": "Retrocede hasta 105 mm", "moves": "rev"},
     {"name": "act_calib_seek_start", "desc": "Marca calibración y retrocede hasta 105 mm", "moves": "rev"},
@@ -69,15 +71,19 @@
     {"name": "act_send_nsteps_release_end", "desc": "Espera 200 ms y retrocede a 2000 Hz", "moves": "rev"},
     {"name": "act_search_syringe", "desc": "Avanza hasta 90 mm", "moves": "fwd"},
     {"name": "act_stop_on_contact", "desc": "Detiene y guarda la posición de contacto"},
-    {"name": "act_start_dispense", "desc": "Guarda dosis y origen, y avanza", "moves": "fwd"},
+    {"name": "act_start_dispense", "desc": "Guarda la dosis y su origen, y avanza el primer tramo", "moves": "fwd"},
+    {"name": "act_next_segment", "desc": "Avanza el tramo siguiente de la dosis", "moves": "fwd"},
+    {"name": "act_start_kvo", "desc": "Avanza sin límite de dosis, a la velocidad pedida", "moves": "fwd"},
+    {"name": "act_dose_to_kvo", "desc": "Avanza sin límite de dosis, a la velocidad de config_kvo", "moves": "fwd"},
+    {"name": "act_resume_kvo", "desc": "Retoma el KVO a la velocidad que tenía", "moves": "fwd"},
     {"name": "act_dispense_target_reached", "desc": "Desactiva el plazo máximo"},
-    {"name": "act_abort_occlusion", "desc": "Frena con rampa", "moves": "fwd"},
+    {"name": "act_abort_occlusion", "desc": "Frena", "moves": "fwd"},
     {"name": "act_search_eot", "desc": "Avanza hasta 105 mm a 1200 µm/s", "moves": "fwd"},
     {"name": "act_stop_at_eot", "desc": "Detiene el motor"},
     {"name": "act_occ_release_move", "desc": "Retrocede hasta 5 mm a 200 µm/s, sin pasar el contacto", "moves": "rev"},
     {"name": "act_stop_occ_paused", "desc": "Detiene el motor"},
     {"name": "act_resume_dispense_complete", "desc": "Detiene el motor"},
-    {"name": "act_resume_dispense", "desc": "Avanza lo que falta de la dosis", "moves": "fwd"},
+    {"name": "act_resume_dispense", "desc": "Avanza lo que falta del tramo", "moves": "fwd"},
     {"name": "act_manual_stop", "desc": "Detiene el motor"},
     {"name": "act_manual_cl_correction", "desc": "Ninguna"}
   ],
@@ -86,10 +92,13 @@
     {"name": "guard_not_calibrating", "desc": "sin calibrar"},
     {"name": "guard_motor_moving", "desc": "motor en marcha"},
     {"name": "guard_motor_stopped", "desc": "motor detenido"},
-    {"name": "guard_resume_has_remaining", "desc": "queda dosis"},
-    {"name": "guard_resume_is_completed", "desc": "no queda dosis"},
+    {"name": "guard_resume_has_remaining", "desc": "queda parte del tramo"},
+    {"name": "guard_resume_is_completed", "desc": "no queda nada del tramo"},
     {"name": "guard_auto_antibolus_enabled", "desc": "anti-bolo automático"},
-    {"name": "guard_auto_antibolus_disabled", "desc": "anti-bolo manual"}
+    {"name": "guard_auto_antibolus_disabled", "desc": "anti-bolo manual"},
+    {"name": "guard_has_next_segment", "desc": "quedan tramos"},
+    {"name": "guard_kvo_enabled", "desc": "KVO al terminar activado"},
+    {"name": "guard_paused_in_kvo", "desc": "venía de KVO"}
   ],
   "global": [
     {"event": "iEV_LSW_START_HIT", "to": "ST_BRAKING_LSW_START", "action": "act_abort_brake_start", "guard": "guard_motor_moving", "comment": "LSW_START hit while motor is moving -> controlled brake"},
@@ -115,13 +124,19 @@
     {"from": "ST_SEARCHING_SYRINGE", "event": "iEV_CONTACT_DETECTED", "to": "ST_SYRINGE_ENGAGED", "action": "act_stop_on_contact"},
     {"from": "ST_SEARCHING_SYRINGE", "event": "iEV_TARGET_REACHED", "to": "ST_SYRINGE_ENGAGED", "action": "act_stop_on_contact"},
     {"from": "ST_SYRINGE_ENGAGED", "event": "EV_CMD_START_DISPENSE", "to": "ST_DISPENSING", "action": "act_start_dispense"},
+    {"from": "ST_SYRINGE_ENGAGED", "event": "EV_CMD_START_KVO", "to": "ST_KVO", "action": "act_start_kvo"},
+    {"from": "ST_DISPENSING", "event": "iEV_TARGET_REACHED", "to": "ST_DISPENSING", "action": "act_next_segment", "guard": "guard_has_next_segment", "comment": "End of a segment: go on with the next one. The order of these three rows matters."},
+    {"from": "ST_DISPENSING", "event": "iEV_TARGET_REACHED", "to": "ST_KVO", "action": "act_dose_to_kvo", "guard": "guard_kvo_enabled", "comment": "The flag is read here, so config_kvo can change it during the dose."},
     {"from": "ST_DISPENSING", "event": "iEV_TARGET_REACHED", "to": "ST_DISPENSE_COMPLETED", "action": "act_dispense_target_reached", "comment": "no CL correction needed (Commit 4 handles loop case)"},
     {"from": "ST_DISPENSING", "event": "iEV_OCCLUSION_DETECTED", "to": "ST_OCCLUSION_STOPPING", "action": "act_abort_occlusion"},
     {"from": "ST_DISPENSE_COMPLETED", "event": "EV_CMD_RESET", "to": "ST_UNHOMED", "action": "act_reset_to_unhomed"},
     {"from": "ST_DISPENSE_COMPLETED", "event": "EV_CMD_CONTINUE_DISPENSE", "to": "ST_SET_NEW_DISPENSE", "action": "act_stub"},
     {"from": "ST_DISPENSE_COMPLETED", "event": "EV_CMD_SEARCH_EOT", "to": "ST_SEARCHING_EOT", "action": "act_search_eot"},
     {"from": "ST_DISPENSE_COMPLETED", "event": "EV_CMD_HOME", "to": "ST_HOMING", "action": "act_home_start"},
+    {"from": "ST_DISPENSE_COMPLETED", "event": "EV_CMD_START_KVO", "to": "ST_KVO", "action": "act_start_kvo"},
     {"from": "ST_SET_NEW_DISPENSE", "event": "EV_CMD_START_DISPENSE", "to": "ST_DISPENSING", "action": "act_start_dispense"},
+    {"from": "ST_SET_NEW_DISPENSE", "event": "EV_CMD_START_KVO", "to": "ST_KVO", "action": "act_start_kvo"},
+    {"from": "ST_SET_NEW_DISPENSE", "event": "EV_CMD_RESET", "to": "ST_UNHOMED", "action": "act_reset_to_unhomed"},
     {"from": "ST_SEARCHING_EOT", "event": "iEV_TARGET_REACHED", "to": "ST_FAULT", "action": "act_fault_stop", "comment": "Layer 1 (Commit 3): motor ran full stroke without triggering LSW_END"},
     {"from": "ST_RELEASING_LSW_END", "event": "iEV_LSW_END_RELEASED", "to": "ST_END_OF_TRAVEL", "action": "act_stop_at_eot"},
     {"from": "ST_RELEASING_LSW_END", "event": "iEV_TARGET_REACHED", "to": "ST_FAULT", "action": "act_fault_stop", "comment": "Layer 1: 1M release steps without LSW_END_RELEASED"},
@@ -136,10 +151,18 @@
     {"from": "ST_OCCLUSION_RELEASE", "event": "iEV_OCC_RELEASED", "to": "ST_OCCLUSION_PAUSED", "action": "act_stop_occ_paused"},
     {"from": "ST_OCCLUSION_RELEASE", "event": "iEV_TARGET_REACHED", "to": "ST_FAULT", "action": "act_fault_stop"},
     {"from": "ST_OCCLUSION_PAUSED", "event": "EV_CMD_RESET", "to": "ST_UNHOMED", "action": "act_reset_to_unhomed"},
+    {"from": "ST_OCCLUSION_PAUSED", "event": "EV_CMD_RESUME_DISPENSE", "to": "ST_KVO", "action": "act_resume_kvo", "guard": "guard_paused_in_kvo"},
     {"from": "ST_OCCLUSION_PAUSED", "event": "EV_CMD_RESUME_DISPENSE", "to": "ST_DISPENSING", "action": "act_resume_dispense", "guard": "guard_resume_has_remaining"},
+    {"from": "ST_OCCLUSION_PAUSED", "event": "EV_CMD_RESUME_DISPENSE", "to": "ST_DISPENSING", "action": "act_next_segment", "guard": "guard_has_next_segment"},
+    {"from": "ST_OCCLUSION_PAUSED", "event": "EV_CMD_RESUME_DISPENSE", "to": "ST_KVO", "action": "act_dose_to_kvo", "guard": "guard_kvo_enabled"},
     {"from": "ST_OCCLUSION_PAUSED", "event": "EV_CMD_RESUME_DISPENSE", "to": "ST_DISPENSE_COMPLETED", "action": "act_resume_dispense_complete", "guard": "guard_resume_is_completed"},
     {"from": "ST_MANUAL_OVERRIDE", "event": "EV_CMD_RESET", "to": "ST_UNHOMED", "action": "act_manual_stop"},
     {"from": "ST_MANUAL_OVERRIDE", "event": "iEV_TARGET_REACHED", "to": "ST_MANUAL_OVERRIDE", "action": "act_manual_cl_correction"},
-    {"from": "ST_FAULT", "event": "EV_CMD_RESET", "to": "ST_UNHOMED", "action": "act_reset_to_unhomed"}
+    {"from": "ST_FAULT", "event": "EV_CMD_RESET", "to": "ST_UNHOMED", "action": "act_reset_to_unhomed"},
+    {"from": "ST_KVO", "event": "EV_CMD_START_DISPENSE", "to": "ST_DISPENSING", "action": "act_start_dispense", "comment": "New dose without homing: the carriage never left the plunger."},
+    {"from": "ST_KVO", "event": "EV_CMD_START_KVO", "to": "ST_KVO", "action": "act_start_kvo", "comment": "Changes the speed."},
+    {"from": "ST_KVO", "event": "EV_CMD_RESET", "to": "ST_UNHOMED", "action": "act_reset_to_unhomed"},
+    {"from": "ST_KVO", "event": "iEV_OCCLUSION_DETECTED", "to": "ST_OCCLUSION_STOPPING", "action": "act_abort_occlusion"},
+    {"from": "ST_KVO", "event": "iEV_TARGET_REACHED", "to": "ST_FAULT", "action": "act_fault_stop", "comment": "Layer 1: the motor ran the full stroke without triggering LSW_END"}
   ]
 }

@@ -2,87 +2,87 @@ ST_UNHOMED + EV_CMD_HOME contacto=0 -> ST_HOMING : lazo(-105000,300) mueve(-1050
 ST_UNHOMED + EV_CMD_HOME contacto=1 -> ST_HOMING : lazo(-105000,300) mueve(-105000,300) plazo=1050500ms contacto=0 pos_contacto=0
 ST_UNHOMED + EV_CMD_CALIBRATE calib=0 -> ST_CALIB_SEEK_START : lazo(-105000,200) mueve(-105000,200) plazo=1575500ms calib=1
 ST_UNHOMED + EV_CMD_CALIBRATE calib=1 -> ST_CALIB_SEEK_START : lazo(-105000,200) mueve(-105000,200) plazo=1575500ms
-ST_UNHOMED + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0
-ST_UNHOMED + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0
-ST_UNHOMED + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0
-ST_UNHOMED + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0
-ST_UNHOMED + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_UNHOMED + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_UNHOMED + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_UNHOMED + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0
-ST_UNHOMED + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_UNHOMED + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_UNHOMED + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_UNHOMED + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0
-ST_UNHOMED + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo
-ST_UNHOMED + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo
-ST_UNHOMED + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo
-ST_HOMING + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0
-ST_HOMING + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0
-ST_HOMING + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0
-ST_HOMING + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0
-ST_HOMING + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_HOMING + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_HOMING + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_HOMING + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0
-ST_HOMING + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_HOMING + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_HOMING + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_HOMING + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0
-ST_HOMING + iEV_TARGET_REACHED -> ST_FAULT : stop sin_plazo
-ST_HOMING + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo
-ST_HOMING + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo
-ST_HOMING + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo
-ST_RELEASING_LSW_START + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0
-ST_RELEASING_LSW_START + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0
-ST_RELEASING_LSW_START + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0
-ST_RELEASING_LSW_START + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0
+ST_UNHOMED + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0 olvida_infusion
+ST_UNHOMED + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0 olvida_infusion
+ST_UNHOMED + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0 olvida_infusion
+ST_UNHOMED + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0 olvida_infusion
+ST_UNHOMED + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_UNHOMED + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_UNHOMED + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_UNHOMED + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0 olvida_infusion
+ST_UNHOMED + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_UNHOMED + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_UNHOMED + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_UNHOMED + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0 olvida_infusion
+ST_UNHOMED + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_UNHOMED + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_UNHOMED + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_HOMING + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0 olvida_infusion
+ST_HOMING + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0 olvida_infusion
+ST_HOMING + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0 olvida_infusion
+ST_HOMING + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0 olvida_infusion
+ST_HOMING + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_HOMING + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_HOMING + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_HOMING + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0 olvida_infusion
+ST_HOMING + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_HOMING + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_HOMING + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_HOMING + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0 olvida_infusion
+ST_HOMING + iEV_TARGET_REACHED -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_HOMING + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_HOMING + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_HOMING + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_RELEASING_LSW_START + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0 olvida_infusion
+ST_RELEASING_LSW_START + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0 olvida_infusion
+ST_RELEASING_LSW_START + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0 olvida_infusion
+ST_RELEASING_LSW_START + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0 olvida_infusion
 ST_RELEASING_LSW_START + iEV_LSW_START_RELEASED calib=0 -> ST_READY_AT_HOME : stop sin_plazo
 ST_RELEASING_LSW_START + iEV_LSW_START_RELEASED calib=1 -> ST_CALIB_SEEK_END : stop lazo(105000,100) mueve(105000,100) plazo=3150500ms
-ST_RELEASING_LSW_START + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_RELEASING_LSW_START + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_RELEASING_LSW_START + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_RELEASING_LSW_START + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0
-ST_RELEASING_LSW_START + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_RELEASING_LSW_START + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_RELEASING_LSW_START + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_RELEASING_LSW_START + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0
-ST_RELEASING_LSW_START + iEV_TARGET_REACHED -> ST_FAULT : stop sin_plazo
-ST_RELEASING_LSW_START + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo
-ST_RELEASING_LSW_START + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo
-ST_RELEASING_LSW_START + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo
+ST_RELEASING_LSW_START + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_RELEASING_LSW_START + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_RELEASING_LSW_START + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_RELEASING_LSW_START + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0 olvida_infusion
+ST_RELEASING_LSW_START + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_RELEASING_LSW_START + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_RELEASING_LSW_START + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_RELEASING_LSW_START + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0 olvida_infusion
+ST_RELEASING_LSW_START + iEV_TARGET_REACHED -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_RELEASING_LSW_START + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_RELEASING_LSW_START + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_RELEASING_LSW_START + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo olvida_infusion
 ST_READY_AT_HOME + EV_CMD_HOME contacto=0 -> ST_HOMING : lazo(-105000,300) mueve(-105000,300) plazo=1050500ms pos_contacto=0
 ST_READY_AT_HOME + EV_CMD_HOME contacto=1 -> ST_HOMING : lazo(-105000,300) mueve(-105000,300) plazo=1050500ms contacto=0 pos_contacto=0
 ST_READY_AT_HOME + EV_CMD_SEARCH_SYRINGE -> ST_SEARCHING_SYRINGE : lazo(90000,300) mueve(90000,300) plazo=900500ms
 ST_READY_AT_HOME + EV_CMD_CALIBRATE calib=0 -> ST_CALIB_SEEK_START : lazo(-105000,200) mueve(-105000,200) plazo=1575500ms calib=1
 ST_READY_AT_HOME + EV_CMD_CALIBRATE calib=1 -> ST_CALIB_SEEK_START : lazo(-105000,200) mueve(-105000,200) plazo=1575500ms
-ST_READY_AT_HOME + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0
-ST_READY_AT_HOME + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0
-ST_READY_AT_HOME + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0
-ST_READY_AT_HOME + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0
-ST_READY_AT_HOME + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_READY_AT_HOME + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_READY_AT_HOME + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_READY_AT_HOME + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0
-ST_READY_AT_HOME + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_READY_AT_HOME + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_READY_AT_HOME + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_READY_AT_HOME + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0
-ST_READY_AT_HOME + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo
-ST_READY_AT_HOME + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo
-ST_READY_AT_HOME + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo
-ST_SEARCHING_SYRINGE + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0
-ST_SEARCHING_SYRINGE + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0
-ST_SEARCHING_SYRINGE + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0
-ST_SEARCHING_SYRINGE + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0
-ST_SEARCHING_SYRINGE + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_SEARCHING_SYRINGE + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_SEARCHING_SYRINGE + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_SEARCHING_SYRINGE + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0
-ST_SEARCHING_SYRINGE + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_SEARCHING_SYRINGE + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_SEARCHING_SYRINGE + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_SEARCHING_SYRINGE + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0
+ST_READY_AT_HOME + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0 olvida_infusion
+ST_READY_AT_HOME + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0 olvida_infusion
+ST_READY_AT_HOME + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0 olvida_infusion
+ST_READY_AT_HOME + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0 olvida_infusion
+ST_READY_AT_HOME + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_READY_AT_HOME + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_READY_AT_HOME + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_READY_AT_HOME + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0 olvida_infusion
+ST_READY_AT_HOME + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_READY_AT_HOME + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_READY_AT_HOME + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_READY_AT_HOME + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0 olvida_infusion
+ST_READY_AT_HOME + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_READY_AT_HOME + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_READY_AT_HOME + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_SEARCHING_SYRINGE + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0 olvida_infusion
+ST_SEARCHING_SYRINGE + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0 olvida_infusion
+ST_SEARCHING_SYRINGE + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0 olvida_infusion
+ST_SEARCHING_SYRINGE + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0 olvida_infusion
+ST_SEARCHING_SYRINGE + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_SEARCHING_SYRINGE + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_SEARCHING_SYRINGE + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_SEARCHING_SYRINGE + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0 olvida_infusion
+ST_SEARCHING_SYRINGE + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_SEARCHING_SYRINGE + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_SEARCHING_SYRINGE + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_SEARCHING_SYRINGE + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0 olvida_infusion
 ST_SEARCHING_SYRINGE + iEV_CONTACT_DETECTED resta=0 contacto=0 -> ST_SYRINGE_ENGAGED : stop sin_plazo contacto=1 pos_contacto=1784
 ST_SEARCHING_SYRINGE + iEV_CONTACT_DETECTED resta=1 contacto=0 -> ST_SYRINGE_ENGAGED : stop sin_plazo contacto=1 pos_contacto=500
 ST_SEARCHING_SYRINGE + iEV_CONTACT_DETECTED resta=0 contacto=1 -> ST_SYRINGE_ENGAGED : stop sin_plazo pos_contacto=1784
@@ -91,292 +91,346 @@ ST_SEARCHING_SYRINGE + iEV_TARGET_REACHED resta=0 contacto=0 -> ST_SYRINGE_ENGAG
 ST_SEARCHING_SYRINGE + iEV_TARGET_REACHED resta=1 contacto=0 -> ST_SYRINGE_ENGAGED : stop sin_plazo contacto=1 pos_contacto=500
 ST_SEARCHING_SYRINGE + iEV_TARGET_REACHED resta=0 contacto=1 -> ST_SYRINGE_ENGAGED : stop sin_plazo pos_contacto=1784
 ST_SEARCHING_SYRINGE + iEV_TARGET_REACHED resta=1 contacto=1 -> ST_SYRINGE_ENGAGED : stop sin_plazo pos_contacto=500
-ST_SEARCHING_SYRINGE + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo
-ST_SEARCHING_SYRINGE + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo
-ST_SEARCHING_SYRINGE + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo
+ST_SEARCHING_SYRINGE + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_SEARCHING_SYRINGE + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_SEARCHING_SYRINGE + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo olvida_infusion
 ST_SYRINGE_ENGAGED + EV_CMD_START_DISPENSE resta=0 contacto=0 -> ST_DISPENSING : lazo(2000,300) mueve(2000,300) plazo=20498ms contacto=1 pos_contacto=1784 dosis=2000
 ST_SYRINGE_ENGAGED + EV_CMD_START_DISPENSE resta=1 contacto=0 -> ST_DISPENSING : lazo(2000,300) mueve(2000,300) plazo=20498ms contacto=1 pos_contacto=500 dosis=2000
 ST_SYRINGE_ENGAGED + EV_CMD_START_DISPENSE resta=0 contacto=1 -> ST_DISPENSING : lazo(2000,300) mueve(2000,300) plazo=20498ms dosis=2000
 ST_SYRINGE_ENGAGED + EV_CMD_START_DISPENSE resta=1 contacto=1 -> ST_DISPENSING : lazo(2000,300) mueve(2000,300) plazo=20498ms dosis=2000
-ST_SYRINGE_ENGAGED + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0
-ST_SYRINGE_ENGAGED + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0
-ST_SYRINGE_ENGAGED + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0
-ST_SYRINGE_ENGAGED + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0
-ST_SYRINGE_ENGAGED + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_SYRINGE_ENGAGED + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_SYRINGE_ENGAGED + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_SYRINGE_ENGAGED + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0
-ST_SYRINGE_ENGAGED + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_SYRINGE_ENGAGED + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_SYRINGE_ENGAGED + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_SYRINGE_ENGAGED + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0
-ST_SYRINGE_ENGAGED + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo
-ST_SYRINGE_ENGAGED + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo
-ST_SYRINGE_ENGAGED + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo
-ST_DISPENSING + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0
-ST_DISPENSING + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0
-ST_DISPENSING + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0
-ST_DISPENSING + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0
-ST_DISPENSING + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_DISPENSING + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_DISPENSING + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_DISPENSING + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0
-ST_DISPENSING + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_DISPENSING + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_DISPENSING + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_DISPENSING + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0
-ST_DISPENSING + iEV_TARGET_REACHED -> ST_DISPENSE_COMPLETED : sin_plazo
-ST_DISPENSING + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo
+ST_SYRINGE_ENGAGED + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0 olvida_infusion
+ST_SYRINGE_ENGAGED + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0 olvida_infusion
+ST_SYRINGE_ENGAGED + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0 olvida_infusion
+ST_SYRINGE_ENGAGED + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0 olvida_infusion
+ST_SYRINGE_ENGAGED + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_SYRINGE_ENGAGED + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_SYRINGE_ENGAGED + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_SYRINGE_ENGAGED + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0 olvida_infusion
+ST_SYRINGE_ENGAGED + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_SYRINGE_ENGAGED + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_SYRINGE_ENGAGED + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_SYRINGE_ENGAGED + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0 olvida_infusion
+ST_SYRINGE_ENGAGED + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_SYRINGE_ENGAGED + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_SYRINGE_ENGAGED + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_SYRINGE_ENGAGED + EV_CMD_START_KVO -> ST_KVO : lazo(105000,300) mueve(105000,300) plazo=1050500ms en_kvo
+ST_DISPENSING + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0 olvida_infusion
+ST_DISPENSING + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0 olvida_infusion
+ST_DISPENSING + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0 olvida_infusion
+ST_DISPENSING + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0 olvida_infusion
+ST_DISPENSING + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : alarma(0x0601,3) stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_DISPENSING + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : alarma(0x0601,3) frena plazo=3000ms olvida_infusion
+ST_DISPENSING + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) alarma(0x0601,3) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_DISPENSING + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) alarma(0x0601,3) frena plazo=3000ms calib=0 olvida_infusion
+ST_DISPENSING + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : alarma(0x0601,3) stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_DISPENSING + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : alarma(0x0601,3) frena plazo=3000ms olvida_infusion
+ST_DISPENSING + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) alarma(0x0601,3) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_DISPENSING + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) alarma(0x0601,3) frena plazo=3000ms calib=0 olvida_infusion
+ST_DISPENSING + iEV_TARGET_REACHED resta=0 tramo=0 kvo=0 -> ST_DISPENSE_COMPLETED : sin_plazo
+ST_DISPENSING + iEV_TARGET_REACHED resta=1 tramo=0 kvo=0 -> ST_DISPENSE_COMPLETED : sin_plazo
+ST_DISPENSING + iEV_TARGET_REACHED resta=0 tramo=1 kvo=0 -> ST_DISPENSING : lazo(500,50) mueve(500,50) plazo=30500ms dosis=1500 tramo=2
+ST_DISPENSING + iEV_TARGET_REACHED resta=1 tramo=1 kvo=0 -> ST_DISPENSING : lazo(1220,50) mueve(1220,50) plazo=73682ms dosis=1500 tramo=2
+ST_DISPENSING + iEV_TARGET_REACHED resta=0 tramo=0 kvo=1 -> ST_KVO : lazo(105000,1) mueve(105000,1) plazo=315000500ms en_kvo
+ST_DISPENSING + iEV_TARGET_REACHED resta=1 tramo=0 kvo=1 -> ST_KVO : lazo(105000,1) mueve(105000,1) plazo=315000500ms en_kvo
+ST_DISPENSING + iEV_TARGET_REACHED resta=0 tramo=1 kvo=1 -> ST_DISPENSING : lazo(500,50) mueve(500,50) plazo=30500ms dosis=1500 tramo=2
+ST_DISPENSING + iEV_TARGET_REACHED resta=1 tramo=1 kvo=1 -> ST_DISPENSING : lazo(1220,50) mueve(1220,50) plazo=73682ms dosis=1500 tramo=2
+ST_DISPENSING + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo olvida_infusion
 ST_DISPENSING + iEV_OCCLUSION_DETECTED -> ST_OCCLUSION_STOPPING : frena sin_plazo sin_correccion
-ST_DISPENSING + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo
-ST_DISPENSING + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo
+ST_DISPENSING + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_DISPENSING + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo olvida_infusion
 ST_DISPENSE_COMPLETED + EV_CMD_HOME contacto=0 -> ST_HOMING : lazo(-105000,300) mueve(-105000,300) plazo=1050500ms pos_contacto=0
 ST_DISPENSE_COMPLETED + EV_CMD_HOME contacto=1 -> ST_HOMING : lazo(-105000,300) mueve(-105000,300) plazo=1050500ms contacto=0 pos_contacto=0
 ST_DISPENSE_COMPLETED + EV_CMD_SEARCH_EOT -> ST_SEARCHING_EOT : lazo(105000,1200) mueve(105000,1200) plazo=263000ms
-ST_DISPENSE_COMPLETED + EV_CMD_RESET calib=0 contacto=0 -> ST_UNHOMED : stop sin_plazo pos_contacto=0 sin_correccion
-ST_DISPENSE_COMPLETED + EV_CMD_RESET calib=1 contacto=0 -> ST_UNHOMED : stop sin_plazo calib=0 pos_contacto=0 sin_correccion
-ST_DISPENSE_COMPLETED + EV_CMD_RESET calib=0 contacto=1 -> ST_UNHOMED : stop sin_plazo contacto=0 pos_contacto=0 sin_correccion
-ST_DISPENSE_COMPLETED + EV_CMD_RESET calib=1 contacto=1 -> ST_UNHOMED : stop sin_plazo calib=0 contacto=0 pos_contacto=0 sin_correccion
+ST_DISPENSE_COMPLETED + EV_CMD_RESET calib=0 contacto=0 -> ST_UNHOMED : stop sin_plazo pos_contacto=0 olvida_infusion sin_correccion
+ST_DISPENSE_COMPLETED + EV_CMD_RESET calib=1 contacto=0 -> ST_UNHOMED : stop sin_plazo calib=0 pos_contacto=0 olvida_infusion sin_correccion
+ST_DISPENSE_COMPLETED + EV_CMD_RESET calib=0 contacto=1 -> ST_UNHOMED : stop sin_plazo contacto=0 pos_contacto=0 olvida_infusion sin_correccion
+ST_DISPENSE_COMPLETED + EV_CMD_RESET calib=1 contacto=1 -> ST_UNHOMED : stop sin_plazo calib=0 contacto=0 pos_contacto=0 olvida_infusion sin_correccion
 ST_DISPENSE_COMPLETED + EV_CMD_CONTINUE_DISPENSE -> ST_SET_NEW_DISPENSE :
-ST_DISPENSE_COMPLETED + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0
-ST_DISPENSE_COMPLETED + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0
-ST_DISPENSE_COMPLETED + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0
-ST_DISPENSE_COMPLETED + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0
-ST_DISPENSE_COMPLETED + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_DISPENSE_COMPLETED + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_DISPENSE_COMPLETED + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_DISPENSE_COMPLETED + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0
-ST_DISPENSE_COMPLETED + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_DISPENSE_COMPLETED + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_DISPENSE_COMPLETED + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_DISPENSE_COMPLETED + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0
-ST_DISPENSE_COMPLETED + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo
-ST_DISPENSE_COMPLETED + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo
-ST_DISPENSE_COMPLETED + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo
+ST_DISPENSE_COMPLETED + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0 olvida_infusion
+ST_DISPENSE_COMPLETED + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0 olvida_infusion
+ST_DISPENSE_COMPLETED + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0 olvida_infusion
+ST_DISPENSE_COMPLETED + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0 olvida_infusion
+ST_DISPENSE_COMPLETED + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_DISPENSE_COMPLETED + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_DISPENSE_COMPLETED + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_DISPENSE_COMPLETED + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0 olvida_infusion
+ST_DISPENSE_COMPLETED + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_DISPENSE_COMPLETED + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_DISPENSE_COMPLETED + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_DISPENSE_COMPLETED + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0 olvida_infusion
+ST_DISPENSE_COMPLETED + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_DISPENSE_COMPLETED + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_DISPENSE_COMPLETED + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_DISPENSE_COMPLETED + EV_CMD_START_KVO -> ST_KVO : lazo(105000,300) mueve(105000,300) plazo=1050500ms en_kvo
 ST_SET_NEW_DISPENSE + EV_CMD_START_DISPENSE resta=0 contacto=0 -> ST_DISPENSING : lazo(2000,300) mueve(2000,300) plazo=20498ms contacto=1 pos_contacto=1784 dosis=2000
 ST_SET_NEW_DISPENSE + EV_CMD_START_DISPENSE resta=1 contacto=0 -> ST_DISPENSING : lazo(2000,300) mueve(2000,300) plazo=20498ms contacto=1 pos_contacto=500 dosis=2000
 ST_SET_NEW_DISPENSE + EV_CMD_START_DISPENSE resta=0 contacto=1 -> ST_DISPENSING : lazo(2000,300) mueve(2000,300) plazo=20498ms dosis=2000
 ST_SET_NEW_DISPENSE + EV_CMD_START_DISPENSE resta=1 contacto=1 -> ST_DISPENSING : lazo(2000,300) mueve(2000,300) plazo=20498ms dosis=2000
-ST_SET_NEW_DISPENSE + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0
-ST_SET_NEW_DISPENSE + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0
-ST_SET_NEW_DISPENSE + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0
-ST_SET_NEW_DISPENSE + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0
-ST_SET_NEW_DISPENSE + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_SET_NEW_DISPENSE + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_SET_NEW_DISPENSE + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_SET_NEW_DISPENSE + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0
-ST_SET_NEW_DISPENSE + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_SET_NEW_DISPENSE + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_SET_NEW_DISPENSE + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_SET_NEW_DISPENSE + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0
-ST_SET_NEW_DISPENSE + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo
-ST_SET_NEW_DISPENSE + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo
-ST_SET_NEW_DISPENSE + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo
-ST_SEARCHING_EOT + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0
-ST_SEARCHING_EOT + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0
-ST_SEARCHING_EOT + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0
-ST_SEARCHING_EOT + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0
-ST_SEARCHING_EOT + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_SEARCHING_EOT + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_SEARCHING_EOT + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_SEARCHING_EOT + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0
-ST_SEARCHING_EOT + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_SEARCHING_EOT + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_SEARCHING_EOT + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_SEARCHING_EOT + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0
-ST_SEARCHING_EOT + iEV_TARGET_REACHED -> ST_FAULT : stop sin_plazo
-ST_SEARCHING_EOT + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo
-ST_SEARCHING_EOT + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo
-ST_SEARCHING_EOT + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo
-ST_RELEASING_LSW_END + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0
-ST_RELEASING_LSW_END + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0
-ST_RELEASING_LSW_END + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0
-ST_RELEASING_LSW_END + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0
-ST_RELEASING_LSW_END + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_RELEASING_LSW_END + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_RELEASING_LSW_END + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_RELEASING_LSW_END + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0
-ST_RELEASING_LSW_END + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_RELEASING_LSW_END + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_RELEASING_LSW_END + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_RELEASING_LSW_END + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0
+ST_SET_NEW_DISPENSE + EV_CMD_RESET calib=0 contacto=0 -> ST_UNHOMED : stop sin_plazo pos_contacto=0 olvida_infusion sin_correccion
+ST_SET_NEW_DISPENSE + EV_CMD_RESET calib=1 contacto=0 -> ST_UNHOMED : stop sin_plazo calib=0 pos_contacto=0 olvida_infusion sin_correccion
+ST_SET_NEW_DISPENSE + EV_CMD_RESET calib=0 contacto=1 -> ST_UNHOMED : stop sin_plazo contacto=0 pos_contacto=0 olvida_infusion sin_correccion
+ST_SET_NEW_DISPENSE + EV_CMD_RESET calib=1 contacto=1 -> ST_UNHOMED : stop sin_plazo calib=0 contacto=0 pos_contacto=0 olvida_infusion sin_correccion
+ST_SET_NEW_DISPENSE + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0 olvida_infusion
+ST_SET_NEW_DISPENSE + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0 olvida_infusion
+ST_SET_NEW_DISPENSE + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0 olvida_infusion
+ST_SET_NEW_DISPENSE + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0 olvida_infusion
+ST_SET_NEW_DISPENSE + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_SET_NEW_DISPENSE + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_SET_NEW_DISPENSE + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_SET_NEW_DISPENSE + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0 olvida_infusion
+ST_SET_NEW_DISPENSE + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_SET_NEW_DISPENSE + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_SET_NEW_DISPENSE + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_SET_NEW_DISPENSE + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0 olvida_infusion
+ST_SET_NEW_DISPENSE + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_SET_NEW_DISPENSE + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_SET_NEW_DISPENSE + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_SET_NEW_DISPENSE + EV_CMD_START_KVO -> ST_KVO : lazo(105000,300) mueve(105000,300) plazo=1050500ms en_kvo
+ST_SEARCHING_EOT + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0 olvida_infusion
+ST_SEARCHING_EOT + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0 olvida_infusion
+ST_SEARCHING_EOT + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0 olvida_infusion
+ST_SEARCHING_EOT + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0 olvida_infusion
+ST_SEARCHING_EOT + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_SEARCHING_EOT + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_SEARCHING_EOT + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_SEARCHING_EOT + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0 olvida_infusion
+ST_SEARCHING_EOT + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_SEARCHING_EOT + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_SEARCHING_EOT + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_SEARCHING_EOT + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0 olvida_infusion
+ST_SEARCHING_EOT + iEV_TARGET_REACHED -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_SEARCHING_EOT + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_SEARCHING_EOT + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_SEARCHING_EOT + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_RELEASING_LSW_END + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0 olvida_infusion
+ST_RELEASING_LSW_END + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0 olvida_infusion
+ST_RELEASING_LSW_END + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0 olvida_infusion
+ST_RELEASING_LSW_END + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0 olvida_infusion
+ST_RELEASING_LSW_END + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_RELEASING_LSW_END + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_RELEASING_LSW_END + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_RELEASING_LSW_END + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0 olvida_infusion
+ST_RELEASING_LSW_END + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_RELEASING_LSW_END + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_RELEASING_LSW_END + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_RELEASING_LSW_END + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0 olvida_infusion
 ST_RELEASING_LSW_END + iEV_LSW_END_RELEASED -> ST_END_OF_TRAVEL : stop sin_plazo
-ST_RELEASING_LSW_END + iEV_TARGET_REACHED -> ST_FAULT : stop sin_plazo
-ST_RELEASING_LSW_END + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo
-ST_RELEASING_LSW_END + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo
-ST_RELEASING_LSW_END + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo
+ST_RELEASING_LSW_END + iEV_TARGET_REACHED -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_RELEASING_LSW_END + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_RELEASING_LSW_END + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_RELEASING_LSW_END + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo olvida_infusion
 ST_END_OF_TRAVEL + EV_CMD_HOME contacto=0 -> ST_HOMING : lazo(-105000,300) mueve(-105000,300) plazo=1050500ms pos_contacto=0
 ST_END_OF_TRAVEL + EV_CMD_HOME contacto=1 -> ST_HOMING : lazo(-105000,300) mueve(-105000,300) plazo=1050500ms contacto=0 pos_contacto=0
-ST_END_OF_TRAVEL + EV_CMD_RESET calib=0 contacto=0 -> ST_UNHOMED : stop sin_plazo pos_contacto=0 sin_correccion
-ST_END_OF_TRAVEL + EV_CMD_RESET calib=1 contacto=0 -> ST_UNHOMED : stop sin_plazo calib=0 pos_contacto=0 sin_correccion
-ST_END_OF_TRAVEL + EV_CMD_RESET calib=0 contacto=1 -> ST_UNHOMED : stop sin_plazo contacto=0 pos_contacto=0 sin_correccion
-ST_END_OF_TRAVEL + EV_CMD_RESET calib=1 contacto=1 -> ST_UNHOMED : stop sin_plazo calib=0 contacto=0 pos_contacto=0 sin_correccion
-ST_END_OF_TRAVEL + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0
-ST_END_OF_TRAVEL + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0
-ST_END_OF_TRAVEL + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0
-ST_END_OF_TRAVEL + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0
-ST_END_OF_TRAVEL + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_END_OF_TRAVEL + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_END_OF_TRAVEL + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_END_OF_TRAVEL + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0
-ST_END_OF_TRAVEL + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_END_OF_TRAVEL + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_END_OF_TRAVEL + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_END_OF_TRAVEL + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0
-ST_END_OF_TRAVEL + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo
-ST_END_OF_TRAVEL + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo
-ST_END_OF_TRAVEL + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo
-ST_FAULT + EV_CMD_RESET calib=0 contacto=0 -> ST_UNHOMED : stop sin_plazo pos_contacto=0 sin_correccion
-ST_FAULT + EV_CMD_RESET calib=1 contacto=0 -> ST_UNHOMED : stop sin_plazo calib=0 pos_contacto=0 sin_correccion
-ST_FAULT + EV_CMD_RESET calib=0 contacto=1 -> ST_UNHOMED : stop sin_plazo contacto=0 pos_contacto=0 sin_correccion
-ST_FAULT + EV_CMD_RESET calib=1 contacto=1 -> ST_UNHOMED : stop sin_plazo calib=0 contacto=0 pos_contacto=0 sin_correccion
-ST_OCCLUSION_STOPPING + EV_CMD_RESET calib=0 contacto=0 -> ST_UNHOMED : stop sin_plazo pos_contacto=0 sin_correccion
-ST_OCCLUSION_STOPPING + EV_CMD_RESET calib=1 contacto=0 -> ST_UNHOMED : stop sin_plazo calib=0 pos_contacto=0 sin_correccion
-ST_OCCLUSION_STOPPING + EV_CMD_RESET calib=0 contacto=1 -> ST_UNHOMED : stop sin_plazo contacto=0 pos_contacto=0 sin_correccion
-ST_OCCLUSION_STOPPING + EV_CMD_RESET calib=1 contacto=1 -> ST_UNHOMED : stop sin_plazo calib=0 contacto=0 pos_contacto=0 sin_correccion
+ST_END_OF_TRAVEL + EV_CMD_RESET calib=0 contacto=0 -> ST_UNHOMED : stop sin_plazo pos_contacto=0 olvida_infusion sin_correccion
+ST_END_OF_TRAVEL + EV_CMD_RESET calib=1 contacto=0 -> ST_UNHOMED : stop sin_plazo calib=0 pos_contacto=0 olvida_infusion sin_correccion
+ST_END_OF_TRAVEL + EV_CMD_RESET calib=0 contacto=1 -> ST_UNHOMED : stop sin_plazo contacto=0 pos_contacto=0 olvida_infusion sin_correccion
+ST_END_OF_TRAVEL + EV_CMD_RESET calib=1 contacto=1 -> ST_UNHOMED : stop sin_plazo calib=0 contacto=0 pos_contacto=0 olvida_infusion sin_correccion
+ST_END_OF_TRAVEL + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0 olvida_infusion
+ST_END_OF_TRAVEL + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0 olvida_infusion
+ST_END_OF_TRAVEL + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0 olvida_infusion
+ST_END_OF_TRAVEL + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0 olvida_infusion
+ST_END_OF_TRAVEL + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_END_OF_TRAVEL + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_END_OF_TRAVEL + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_END_OF_TRAVEL + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0 olvida_infusion
+ST_END_OF_TRAVEL + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_END_OF_TRAVEL + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_END_OF_TRAVEL + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_END_OF_TRAVEL + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0 olvida_infusion
+ST_END_OF_TRAVEL + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_END_OF_TRAVEL + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_END_OF_TRAVEL + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_FAULT + EV_CMD_RESET calib=0 contacto=0 -> ST_UNHOMED : stop sin_plazo pos_contacto=0 olvida_infusion sin_correccion
+ST_FAULT + EV_CMD_RESET calib=1 contacto=0 -> ST_UNHOMED : stop sin_plazo calib=0 pos_contacto=0 olvida_infusion sin_correccion
+ST_FAULT + EV_CMD_RESET calib=0 contacto=1 -> ST_UNHOMED : stop sin_plazo contacto=0 pos_contacto=0 olvida_infusion sin_correccion
+ST_FAULT + EV_CMD_RESET calib=1 contacto=1 -> ST_UNHOMED : stop sin_plazo calib=0 contacto=0 pos_contacto=0 olvida_infusion sin_correccion
+ST_OCCLUSION_STOPPING + EV_CMD_RESET calib=0 contacto=0 -> ST_UNHOMED : stop sin_plazo pos_contacto=0 olvida_infusion sin_correccion
+ST_OCCLUSION_STOPPING + EV_CMD_RESET calib=1 contacto=0 -> ST_UNHOMED : stop sin_plazo calib=0 pos_contacto=0 olvida_infusion sin_correccion
+ST_OCCLUSION_STOPPING + EV_CMD_RESET calib=0 contacto=1 -> ST_UNHOMED : stop sin_plazo contacto=0 pos_contacto=0 olvida_infusion sin_correccion
+ST_OCCLUSION_STOPPING + EV_CMD_RESET calib=1 contacto=1 -> ST_UNHOMED : stop sin_plazo calib=0 contacto=0 pos_contacto=0 olvida_infusion sin_correccion
 ST_OCCLUSION_STOPPING + EV_CMD_OCC_RELEASE resta=0 contacto=0 -> ST_OCCLUSION_RELEASE : stop lazo(-1000,200) mueve(-1000,200) plazo=15500ms
 ST_OCCLUSION_STOPPING + EV_CMD_OCC_RELEASE resta=1 contacto=0 -> ST_OCCLUSION_RELEASE : stop lazo(-280,200) mueve(-280,200) plazo=4703ms
 ST_OCCLUSION_STOPPING + EV_CMD_OCC_RELEASE resta=0 contacto=1 -> ST_OCCLUSION_RELEASE : stop lazo(-944,200) mueve(-944,200) plazo=14657ms
 ST_OCCLUSION_STOPPING + EV_CMD_OCC_RELEASE resta=1 contacto=1 -> ST_OCCLUSION_RELEASE : stop lazo(-224,200) mueve(-224,200) plazo=3863ms
-ST_OCCLUSION_STOPPING + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0
-ST_OCCLUSION_STOPPING + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0
-ST_OCCLUSION_STOPPING + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0
-ST_OCCLUSION_STOPPING + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0
-ST_OCCLUSION_STOPPING + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_OCCLUSION_STOPPING + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_OCCLUSION_STOPPING + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_OCCLUSION_STOPPING + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0
-ST_OCCLUSION_STOPPING + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_OCCLUSION_STOPPING + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_OCCLUSION_STOPPING + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_OCCLUSION_STOPPING + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0
+ST_OCCLUSION_STOPPING + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0 olvida_infusion
+ST_OCCLUSION_STOPPING + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0 olvida_infusion
+ST_OCCLUSION_STOPPING + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0 olvida_infusion
+ST_OCCLUSION_STOPPING + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0 olvida_infusion
+ST_OCCLUSION_STOPPING + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : alarma(0x0601,3) stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_OCCLUSION_STOPPING + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : alarma(0x0601,3) frena plazo=3000ms olvida_infusion
+ST_OCCLUSION_STOPPING + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) alarma(0x0601,3) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_OCCLUSION_STOPPING + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) alarma(0x0601,3) frena plazo=3000ms calib=0 olvida_infusion
+ST_OCCLUSION_STOPPING + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : alarma(0x0601,3) stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_OCCLUSION_STOPPING + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : alarma(0x0601,3) frena plazo=3000ms olvida_infusion
+ST_OCCLUSION_STOPPING + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) alarma(0x0601,3) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_OCCLUSION_STOPPING + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) alarma(0x0601,3) frena plazo=3000ms calib=0 olvida_infusion
 ST_OCCLUSION_STOPPING + iEV_TARGET_REACHED antibolo=1 resta=0 contacto=0 -> ST_OCCLUSION_RELEASE : stop lazo(-1000,200) mueve(-1000,200) plazo=15500ms
 ST_OCCLUSION_STOPPING + iEV_TARGET_REACHED antibolo=1 resta=1 contacto=0 -> ST_OCCLUSION_RELEASE : stop lazo(-280,200) mueve(-280,200) plazo=4703ms
 ST_OCCLUSION_STOPPING + iEV_TARGET_REACHED antibolo=1 resta=0 contacto=1 -> ST_OCCLUSION_RELEASE : stop lazo(-944,200) mueve(-944,200) plazo=14657ms
 ST_OCCLUSION_STOPPING + iEV_TARGET_REACHED antibolo=1 resta=1 contacto=1 -> ST_OCCLUSION_RELEASE : stop lazo(-224,200) mueve(-224,200) plazo=3863ms
-ST_OCCLUSION_STOPPING + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo
-ST_OCCLUSION_STOPPING + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo
-ST_OCCLUSION_STOPPING + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo
-ST_OCCLUSION_RELEASE + EV_CMD_RESET calib=0 contacto=0 -> ST_UNHOMED : stop sin_plazo pos_contacto=0 sin_correccion
-ST_OCCLUSION_RELEASE + EV_CMD_RESET calib=1 contacto=0 -> ST_UNHOMED : stop sin_plazo calib=0 pos_contacto=0 sin_correccion
-ST_OCCLUSION_RELEASE + EV_CMD_RESET calib=0 contacto=1 -> ST_UNHOMED : stop sin_plazo contacto=0 pos_contacto=0 sin_correccion
-ST_OCCLUSION_RELEASE + EV_CMD_RESET calib=1 contacto=1 -> ST_UNHOMED : stop sin_plazo calib=0 contacto=0 pos_contacto=0 sin_correccion
-ST_OCCLUSION_RELEASE + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0
-ST_OCCLUSION_RELEASE + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0
-ST_OCCLUSION_RELEASE + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0
-ST_OCCLUSION_RELEASE + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0
-ST_OCCLUSION_RELEASE + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_OCCLUSION_RELEASE + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_OCCLUSION_RELEASE + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_OCCLUSION_RELEASE + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0
-ST_OCCLUSION_RELEASE + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_OCCLUSION_RELEASE + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_OCCLUSION_RELEASE + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_OCCLUSION_RELEASE + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0
-ST_OCCLUSION_RELEASE + iEV_TARGET_REACHED -> ST_FAULT : stop sin_plazo
-ST_OCCLUSION_RELEASE + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo
+ST_OCCLUSION_STOPPING + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_OCCLUSION_STOPPING + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_OCCLUSION_STOPPING + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_OCCLUSION_RELEASE + EV_CMD_RESET calib=0 contacto=0 -> ST_UNHOMED : stop sin_plazo pos_contacto=0 olvida_infusion sin_correccion
+ST_OCCLUSION_RELEASE + EV_CMD_RESET calib=1 contacto=0 -> ST_UNHOMED : stop sin_plazo calib=0 pos_contacto=0 olvida_infusion sin_correccion
+ST_OCCLUSION_RELEASE + EV_CMD_RESET calib=0 contacto=1 -> ST_UNHOMED : stop sin_plazo contacto=0 pos_contacto=0 olvida_infusion sin_correccion
+ST_OCCLUSION_RELEASE + EV_CMD_RESET calib=1 contacto=1 -> ST_UNHOMED : stop sin_plazo calib=0 contacto=0 pos_contacto=0 olvida_infusion sin_correccion
+ST_OCCLUSION_RELEASE + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0 olvida_infusion
+ST_OCCLUSION_RELEASE + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0 olvida_infusion
+ST_OCCLUSION_RELEASE + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0 olvida_infusion
+ST_OCCLUSION_RELEASE + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0 olvida_infusion
+ST_OCCLUSION_RELEASE + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_OCCLUSION_RELEASE + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_OCCLUSION_RELEASE + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_OCCLUSION_RELEASE + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0 olvida_infusion
+ST_OCCLUSION_RELEASE + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_OCCLUSION_RELEASE + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_OCCLUSION_RELEASE + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_OCCLUSION_RELEASE + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0 olvida_infusion
+ST_OCCLUSION_RELEASE + iEV_TARGET_REACHED -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_OCCLUSION_RELEASE + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo olvida_infusion
 ST_OCCLUSION_RELEASE + iEV_OCC_RELEASED -> ST_OCCLUSION_PAUSED : stop sin_plazo sin_correccion
-ST_OCCLUSION_RELEASE + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo
-ST_OCCLUSION_RELEASE + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo
-ST_OCCLUSION_PAUSED + EV_CMD_RESET calib=0 contacto=0 -> ST_UNHOMED : stop sin_plazo pos_contacto=0 sin_correccion
-ST_OCCLUSION_PAUSED + EV_CMD_RESET calib=1 contacto=0 -> ST_UNHOMED : stop sin_plazo calib=0 pos_contacto=0 sin_correccion
-ST_OCCLUSION_PAUSED + EV_CMD_RESET calib=0 contacto=1 -> ST_UNHOMED : stop sin_plazo contacto=0 pos_contacto=0 sin_correccion
-ST_OCCLUSION_PAUSED + EV_CMD_RESET calib=1 contacto=1 -> ST_UNHOMED : stop sin_plazo calib=0 contacto=0 pos_contacto=0 sin_correccion
-ST_OCCLUSION_PAUSED + EV_CMD_RESUME_DISPENSE resta=0 -> ST_DISPENSE_COMPLETED : stop sin_plazo sin_correccion
-ST_OCCLUSION_PAUSED + EV_CMD_RESUME_DISPENSE resta=1 -> ST_DISPENSING : lazo(720,100) mueve(720,100) plazo=22091ms
-ST_OCCLUSION_PAUSED + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0
-ST_OCCLUSION_PAUSED + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0
-ST_OCCLUSION_PAUSED + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0
-ST_OCCLUSION_PAUSED + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0
-ST_OCCLUSION_PAUSED + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_OCCLUSION_PAUSED + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_OCCLUSION_PAUSED + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_OCCLUSION_PAUSED + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0
-ST_OCCLUSION_PAUSED + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_OCCLUSION_PAUSED + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_OCCLUSION_PAUSED + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_OCCLUSION_PAUSED + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0
-ST_OCCLUSION_PAUSED + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo
-ST_OCCLUSION_PAUSED + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo
-ST_OCCLUSION_PAUSED + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo
+ST_OCCLUSION_RELEASE + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_OCCLUSION_RELEASE + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_OCCLUSION_PAUSED + EV_CMD_RESET calib=0 contacto=0 -> ST_UNHOMED : stop sin_plazo pos_contacto=0 olvida_infusion sin_correccion
+ST_OCCLUSION_PAUSED + EV_CMD_RESET calib=1 contacto=0 -> ST_UNHOMED : stop sin_plazo calib=0 pos_contacto=0 olvida_infusion sin_correccion
+ST_OCCLUSION_PAUSED + EV_CMD_RESET calib=0 contacto=1 -> ST_UNHOMED : stop sin_plazo contacto=0 pos_contacto=0 olvida_infusion sin_correccion
+ST_OCCLUSION_PAUSED + EV_CMD_RESET calib=1 contacto=1 -> ST_UNHOMED : stop sin_plazo calib=0 contacto=0 pos_contacto=0 olvida_infusion sin_correccion
+ST_OCCLUSION_PAUSED + EV_CMD_RESUME_DISPENSE resta=0 tramo=0 kvo=0 en_kvo=0 -> ST_DISPENSE_COMPLETED : stop sin_plazo sin_correccion
+ST_OCCLUSION_PAUSED + EV_CMD_RESUME_DISPENSE resta=1 tramo=0 kvo=0 en_kvo=0 -> ST_DISPENSING : lazo(720,100) mueve(720,100) plazo=22091ms
+ST_OCCLUSION_PAUSED + EV_CMD_RESUME_DISPENSE resta=0 tramo=1 kvo=0 en_kvo=0 -> ST_DISPENSING : lazo(500,50) mueve(500,50) plazo=30500ms dosis=1500 tramo=2
+ST_OCCLUSION_PAUSED + EV_CMD_RESUME_DISPENSE resta=1 tramo=1 kvo=0 en_kvo=0 -> ST_DISPENSING : lazo(720,100) mueve(720,100) plazo=22091ms
+ST_OCCLUSION_PAUSED + EV_CMD_RESUME_DISPENSE resta=0 tramo=0 kvo=1 en_kvo=0 -> ST_KVO : lazo(105000,1) mueve(105000,1) plazo=315000500ms en_kvo
+ST_OCCLUSION_PAUSED + EV_CMD_RESUME_DISPENSE resta=1 tramo=0 kvo=1 en_kvo=0 -> ST_DISPENSING : lazo(720,100) mueve(720,100) plazo=22091ms
+ST_OCCLUSION_PAUSED + EV_CMD_RESUME_DISPENSE resta=0 tramo=1 kvo=1 en_kvo=0 -> ST_DISPENSING : lazo(500,50) mueve(500,50) plazo=30500ms dosis=1500 tramo=2
+ST_OCCLUSION_PAUSED + EV_CMD_RESUME_DISPENSE resta=1 tramo=1 kvo=1 en_kvo=0 -> ST_DISPENSING : lazo(720,100) mueve(720,100) plazo=22091ms
+ST_OCCLUSION_PAUSED + EV_CMD_RESUME_DISPENSE resta=0 tramo=0 kvo=0 en_kvo=1 -> ST_KVO : lazo(105000,2) mueve(105000,2) plazo=157500500ms en_kvo
+ST_OCCLUSION_PAUSED + EV_CMD_RESUME_DISPENSE resta=1 tramo=0 kvo=0 en_kvo=1 -> ST_KVO : lazo(105000,2) mueve(105000,2) plazo=157500500ms en_kvo
+ST_OCCLUSION_PAUSED + EV_CMD_RESUME_DISPENSE resta=0 tramo=1 kvo=0 en_kvo=1 -> ST_KVO : lazo(105000,2) mueve(105000,2) plazo=157500500ms en_kvo
+ST_OCCLUSION_PAUSED + EV_CMD_RESUME_DISPENSE resta=1 tramo=1 kvo=0 en_kvo=1 -> ST_KVO : lazo(105000,2) mueve(105000,2) plazo=157500500ms en_kvo
+ST_OCCLUSION_PAUSED + EV_CMD_RESUME_DISPENSE resta=0 tramo=0 kvo=1 en_kvo=1 -> ST_KVO : lazo(105000,2) mueve(105000,2) plazo=157500500ms en_kvo
+ST_OCCLUSION_PAUSED + EV_CMD_RESUME_DISPENSE resta=1 tramo=0 kvo=1 en_kvo=1 -> ST_KVO : lazo(105000,2) mueve(105000,2) plazo=157500500ms en_kvo
+ST_OCCLUSION_PAUSED + EV_CMD_RESUME_DISPENSE resta=0 tramo=1 kvo=1 en_kvo=1 -> ST_KVO : lazo(105000,2) mueve(105000,2) plazo=157500500ms en_kvo
+ST_OCCLUSION_PAUSED + EV_CMD_RESUME_DISPENSE resta=1 tramo=1 kvo=1 en_kvo=1 -> ST_KVO : lazo(105000,2) mueve(105000,2) plazo=157500500ms en_kvo
+ST_OCCLUSION_PAUSED + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0 olvida_infusion
+ST_OCCLUSION_PAUSED + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0 olvida_infusion
+ST_OCCLUSION_PAUSED + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0 olvida_infusion
+ST_OCCLUSION_PAUSED + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0 olvida_infusion
+ST_OCCLUSION_PAUSED + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_OCCLUSION_PAUSED + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_OCCLUSION_PAUSED + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_OCCLUSION_PAUSED + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0 olvida_infusion
+ST_OCCLUSION_PAUSED + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_OCCLUSION_PAUSED + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_OCCLUSION_PAUSED + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_OCCLUSION_PAUSED + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0 olvida_infusion
+ST_OCCLUSION_PAUSED + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_OCCLUSION_PAUSED + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_OCCLUSION_PAUSED + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo olvida_infusion
 ST_MANUAL_OVERRIDE + EV_CMD_RESET calib=0 -> ST_UNHOMED : stop sin_plazo
 ST_MANUAL_OVERRIDE + EV_CMD_RESET calib=1 -> ST_UNHOMED : stop sin_plazo calib=0
-ST_MANUAL_OVERRIDE + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0
-ST_MANUAL_OVERRIDE + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0
-ST_MANUAL_OVERRIDE + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0
-ST_MANUAL_OVERRIDE + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0
-ST_MANUAL_OVERRIDE + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_MANUAL_OVERRIDE + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_MANUAL_OVERRIDE + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_MANUAL_OVERRIDE + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0
-ST_MANUAL_OVERRIDE + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_MANUAL_OVERRIDE + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_MANUAL_OVERRIDE + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_MANUAL_OVERRIDE + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0
-ST_MANUAL_OVERRIDE + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo
-ST_MANUAL_OVERRIDE + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo
-ST_MANUAL_OVERRIDE + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo
-ST_CALIB_SEEK_START + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0
-ST_CALIB_SEEK_START + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0
-ST_CALIB_SEEK_START + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0
-ST_CALIB_SEEK_START + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0
-ST_CALIB_SEEK_START + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_CALIB_SEEK_START + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_CALIB_SEEK_START + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_CALIB_SEEK_START + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0
-ST_CALIB_SEEK_START + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_CALIB_SEEK_START + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_CALIB_SEEK_START + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_CALIB_SEEK_START + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0
-ST_CALIB_SEEK_START + iEV_TARGET_REACHED -> ST_FAULT : stop sin_plazo
-ST_CALIB_SEEK_START + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo
-ST_CALIB_SEEK_START + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo
-ST_CALIB_SEEK_START + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo
-ST_CALIB_SEEK_END + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0
-ST_CALIB_SEEK_END + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0
-ST_CALIB_SEEK_END + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0
-ST_CALIB_SEEK_END + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0
-ST_CALIB_SEEK_END + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_CALIB_SEEK_END + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_CALIB_SEEK_END + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_CALIB_SEEK_END + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0
-ST_CALIB_SEEK_END + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_CALIB_SEEK_END + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_CALIB_SEEK_END + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_CALIB_SEEK_END + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0
-ST_CALIB_SEEK_END + iEV_TARGET_REACHED -> ST_FAULT : stop sin_plazo
-ST_CALIB_SEEK_END + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo
-ST_CALIB_SEEK_END + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo
-ST_CALIB_SEEK_END + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo
-ST_BRAKING_LSW_START + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0
-ST_BRAKING_LSW_START + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0
-ST_BRAKING_LSW_START + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0
-ST_BRAKING_LSW_START + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0
-ST_BRAKING_LSW_START + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_BRAKING_LSW_START + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_BRAKING_LSW_START + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_BRAKING_LSW_START + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0
-ST_BRAKING_LSW_START + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_BRAKING_LSW_START + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_BRAKING_LSW_START + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_BRAKING_LSW_START + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0
+ST_MANUAL_OVERRIDE + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0 olvida_infusion
+ST_MANUAL_OVERRIDE + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0 olvida_infusion
+ST_MANUAL_OVERRIDE + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0 olvida_infusion
+ST_MANUAL_OVERRIDE + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0 olvida_infusion
+ST_MANUAL_OVERRIDE + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_MANUAL_OVERRIDE + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_MANUAL_OVERRIDE + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_MANUAL_OVERRIDE + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0 olvida_infusion
+ST_MANUAL_OVERRIDE + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_MANUAL_OVERRIDE + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_MANUAL_OVERRIDE + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_MANUAL_OVERRIDE + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0 olvida_infusion
+ST_MANUAL_OVERRIDE + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_MANUAL_OVERRIDE + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_MANUAL_OVERRIDE + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_CALIB_SEEK_START + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0 olvida_infusion
+ST_CALIB_SEEK_START + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0 olvida_infusion
+ST_CALIB_SEEK_START + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0 olvida_infusion
+ST_CALIB_SEEK_START + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0 olvida_infusion
+ST_CALIB_SEEK_START + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_CALIB_SEEK_START + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_CALIB_SEEK_START + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_CALIB_SEEK_START + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0 olvida_infusion
+ST_CALIB_SEEK_START + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_CALIB_SEEK_START + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_CALIB_SEEK_START + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_CALIB_SEEK_START + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0 olvida_infusion
+ST_CALIB_SEEK_START + iEV_TARGET_REACHED -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_CALIB_SEEK_START + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_CALIB_SEEK_START + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_CALIB_SEEK_START + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_CALIB_SEEK_END + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0 olvida_infusion
+ST_CALIB_SEEK_END + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0 olvida_infusion
+ST_CALIB_SEEK_END + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0 olvida_infusion
+ST_CALIB_SEEK_END + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0 olvida_infusion
+ST_CALIB_SEEK_END + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_CALIB_SEEK_END + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_CALIB_SEEK_END + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_CALIB_SEEK_END + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0 olvida_infusion
+ST_CALIB_SEEK_END + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_CALIB_SEEK_END + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_CALIB_SEEK_END + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_CALIB_SEEK_END + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0 olvida_infusion
+ST_CALIB_SEEK_END + iEV_TARGET_REACHED -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_CALIB_SEEK_END + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_CALIB_SEEK_END + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_CALIB_SEEK_END + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_BRAKING_LSW_START + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0 olvida_infusion
+ST_BRAKING_LSW_START + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0 olvida_infusion
+ST_BRAKING_LSW_START + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0 olvida_infusion
+ST_BRAKING_LSW_START + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0 olvida_infusion
+ST_BRAKING_LSW_START + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_BRAKING_LSW_START + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_BRAKING_LSW_START + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_BRAKING_LSW_START + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0 olvida_infusion
+ST_BRAKING_LSW_START + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_BRAKING_LSW_START + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_BRAKING_LSW_START + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_BRAKING_LSW_START + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0 olvida_infusion
 ST_BRAKING_LSW_START + iEV_TARGET_REACHED -> ST_RELEASING_LSW_START : plazo=60000ms salida(1000000,+200ms)
-ST_BRAKING_LSW_START + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo
-ST_BRAKING_LSW_START + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo
-ST_BRAKING_LSW_START + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo
-ST_BRAKING_LSW_END + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0
-ST_BRAKING_LSW_END + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0
-ST_BRAKING_LSW_END + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0
-ST_BRAKING_LSW_END + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0
-ST_BRAKING_LSW_END + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_BRAKING_LSW_END + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_BRAKING_LSW_END + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_BRAKING_LSW_END + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0
-ST_BRAKING_LSW_END + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms)
-ST_BRAKING_LSW_END + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms
-ST_BRAKING_LSW_END + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0
-ST_BRAKING_LSW_END + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0
+ST_BRAKING_LSW_START + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_BRAKING_LSW_START + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_BRAKING_LSW_START + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_BRAKING_LSW_END + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0 olvida_infusion
+ST_BRAKING_LSW_END + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0 olvida_infusion
+ST_BRAKING_LSW_END + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0 olvida_infusion
+ST_BRAKING_LSW_END + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0 olvida_infusion
+ST_BRAKING_LSW_END + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_BRAKING_LSW_END + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_BRAKING_LSW_END + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_BRAKING_LSW_END + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) frena plazo=3000ms calib=0 olvida_infusion
+ST_BRAKING_LSW_END + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_BRAKING_LSW_END + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : frena plazo=3000ms olvida_infusion
+ST_BRAKING_LSW_END + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_BRAKING_LSW_END + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) frena plazo=3000ms calib=0 olvida_infusion
 ST_BRAKING_LSW_END + iEV_TARGET_REACHED -> ST_RELEASING_LSW_END : plazo=60000ms salida(-1000000,+200ms)
-ST_BRAKING_LSW_END + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo
-ST_BRAKING_LSW_END + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo
-ST_BRAKING_LSW_END + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo
+ST_BRAKING_LSW_END + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_BRAKING_LSW_END + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_BRAKING_LSW_END + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_KVO + EV_CMD_START_DISPENSE resta=0 contacto=0 -> ST_DISPENSING : lazo(2000,300) mueve(2000,300) plazo=20498ms contacto=1 pos_contacto=1784 dosis=2000
+ST_KVO + EV_CMD_START_DISPENSE resta=1 contacto=0 -> ST_DISPENSING : lazo(2000,300) mueve(2000,300) plazo=20498ms contacto=1 pos_contacto=500 dosis=2000
+ST_KVO + EV_CMD_START_DISPENSE resta=0 contacto=1 -> ST_DISPENSING : lazo(2000,300) mueve(2000,300) plazo=20498ms dosis=2000
+ST_KVO + EV_CMD_START_DISPENSE resta=1 contacto=1 -> ST_DISPENSING : lazo(2000,300) mueve(2000,300) plazo=20498ms dosis=2000
+ST_KVO + EV_CMD_RESET calib=0 contacto=0 -> ST_UNHOMED : stop sin_plazo pos_contacto=0 olvida_infusion sin_correccion
+ST_KVO + EV_CMD_RESET calib=1 contacto=0 -> ST_UNHOMED : stop sin_plazo calib=0 pos_contacto=0 olvida_infusion sin_correccion
+ST_KVO + EV_CMD_RESET calib=0 contacto=1 -> ST_UNHOMED : stop sin_plazo contacto=0 pos_contacto=0 olvida_infusion sin_correccion
+ST_KVO + EV_CMD_RESET calib=1 contacto=1 -> ST_UNHOMED : stop sin_plazo calib=0 contacto=0 pos_contacto=0 olvida_infusion sin_correccion
+ST_KVO + iEV_LSW_START_HIT motor=0 contacto=0 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) pos_contacto=0 olvida_infusion
+ST_KVO + iEV_LSW_START_HIT motor=1 contacto=0 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms pos_contacto=0 olvida_infusion
+ST_KVO + iEV_LSW_START_HIT motor=0 contacto=1 -> ST_RELEASING_LSW_START : encoder=0 stop plazo=60000ms salida(1000000,+200ms) contacto=0 pos_contacto=0 olvida_infusion
+ST_KVO + iEV_LSW_START_HIT motor=1 contacto=1 -> ST_BRAKING_LSW_START : encoder=0 frena plazo=3000ms contacto=0 pos_contacto=0 olvida_infusion
+ST_KVO + iEV_LSW_END_HIT motor=0 calib=0 resta=0 -> ST_RELEASING_LSW_END : alarma(0x0601,3) stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_KVO + iEV_LSW_END_HIT motor=1 calib=0 resta=0 -> ST_BRAKING_LSW_END : alarma(0x0601,3) frena plazo=3000ms olvida_infusion
+ST_KVO + iEV_LSW_END_HIT motor=0 calib=1 resta=0 -> ST_RELEASING_LSW_END : guarda_recorrido(1784) alarma(0x0601,3) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_KVO + iEV_LSW_END_HIT motor=1 calib=1 resta=0 -> ST_BRAKING_LSW_END : guarda_recorrido(1784) alarma(0x0601,3) frena plazo=3000ms calib=0 olvida_infusion
+ST_KVO + iEV_LSW_END_HIT motor=0 calib=0 resta=1 -> ST_RELEASING_LSW_END : alarma(0x0601,3) stop plazo=60000ms salida(-1000000,+200ms) olvida_infusion
+ST_KVO + iEV_LSW_END_HIT motor=1 calib=0 resta=1 -> ST_BRAKING_LSW_END : alarma(0x0601,3) frena plazo=3000ms olvida_infusion
+ST_KVO + iEV_LSW_END_HIT motor=0 calib=1 resta=1 -> ST_RELEASING_LSW_END : guarda_recorrido(500) alarma(0x0601,3) stop plazo=60000ms salida(-1000000,+200ms) calib=0 olvida_infusion
+ST_KVO + iEV_LSW_END_HIT motor=1 calib=1 resta=1 -> ST_BRAKING_LSW_END : guarda_recorrido(500) alarma(0x0601,3) frena plazo=3000ms calib=0 olvida_infusion
+ST_KVO + iEV_TARGET_REACHED -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_KVO + iEV_ENCODER_FAULT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_KVO + iEV_OCCLUSION_DETECTED -> ST_OCCLUSION_STOPPING : frena sin_plazo sin_correccion
+ST_KVO + iEV_ENCODER_STALL -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_KVO + iEV_TIMEOUT -> ST_FAULT : stop sin_plazo olvida_infusion
+ST_KVO + EV_CMD_START_KVO -> ST_KVO : lazo(105000,300) mueve(105000,300) plazo=1050500ms en_kvo

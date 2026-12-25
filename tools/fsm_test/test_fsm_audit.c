@@ -35,27 +35,28 @@ void tmc2209_send_nsteps_at_freq(TMC2209_t *m, int n, float f) { (void)m; (void)
 /* Una letra por evento, en el orden de Core1Event_t y sin EV_NONE:
  *   G = GLOBAL[]   T = TRANSITIONS[]   . = ignorado   X = ilegal   ? = sin clasificar */
 static const char *const EXPECTED[ST_COUNT] = {
-    [ST_UNHOMED]             = "T.......TG.G...G...GG",
-    [ST_HOMING]              = ".........G.G..TG...GG",
-    [ST_RELEASING_LSW_START] = ".........GTG..TG...GG",
-    [ST_READY_AT_HOME]       = "TT......TG.G...G...GG",
-    [ST_SEARCHING_SYRINGE]   = ".........G.G.TTG...GG",
-    [ST_SYRINGE_ENGAGED]     = "..T......G.G...G...GG",
-    [ST_DISPENSING]          = ".........G.G..TGT..GG",
-    [ST_DISPENSE_COMPLETED]  = "T..TTT...G.G...G...GG",
-    [ST_SET_NEW_DISPENSE]    = "..T......G.G...G...GG",
-    [ST_SEARCHING_EOT]       = ".........G.G..TG...GG",
-    [ST_RELEASING_LSW_END]   = ".........G.GT.TG...GG",
-    [ST_END_OF_TRAVEL]       = "T...T....G.G...G...GG",
-    [ST_FAULT]               = "....T................",
-    [ST_OCCLUSION_STOPPING]  = "....T.T..G.G..TG...GG",
-    [ST_OCCLUSION_RELEASE]   = "....T....G.G..TG.T.GG",
-    [ST_OCCLUSION_PAUSED]    = "....T..T.G.G...G...GG",
-    [ST_MANUAL_OVERRIDE]     = "....T....G.G..TG...GG",
-    [ST_CALIB_SEEK_START]    = ".........G.G..TG...GG",
-    [ST_CALIB_SEEK_END]      = ".........G.G..TG...GG",
-    [ST_BRAKING_LSW_START]   = ".........G.G..TG...GG",
-    [ST_BRAKING_LSW_END]     = ".........G.G..TG...GG",
+    [ST_UNHOMED]             = "T.......TG.G...G...GG.",
+    [ST_HOMING]              = ".........G.G..TG...GG.",
+    [ST_RELEASING_LSW_START] = ".........GTG..TG...GG.",
+    [ST_READY_AT_HOME]       = "TT......TG.G...G...GG.",
+    [ST_SEARCHING_SYRINGE]   = ".........G.G.TTG...GG.",
+    [ST_SYRINGE_ENGAGED]     = "..T......G.G...G...GGT",
+    [ST_DISPENSING]          = ".........G.G..TGT..GG.",
+    [ST_DISPENSE_COMPLETED]  = "T..TTT...G.G...G...GGT",
+    [ST_SET_NEW_DISPENSE]    = "..T.T....G.G...G...GGT",
+    [ST_SEARCHING_EOT]       = ".........G.G..TG...GG.",
+    [ST_RELEASING_LSW_END]   = ".........G.GT.TG...GG.",
+    [ST_END_OF_TRAVEL]       = "T...T....G.G...G...GG.",
+    [ST_FAULT]               = "....T.................",
+    [ST_OCCLUSION_STOPPING]  = "....T.T..G.G..TG...GG.",
+    [ST_OCCLUSION_RELEASE]   = "....T....G.G..TG.T.GG.",
+    [ST_OCCLUSION_PAUSED]    = "....T..T.G.G...G...GG.",
+    [ST_MANUAL_OVERRIDE]     = "....T....G.G..TG...GG.",
+    [ST_CALIB_SEEK_START]    = ".........G.G..TG...GG.",
+    [ST_CALIB_SEEK_END]      = ".........G.G..TG...GG.",
+    [ST_BRAKING_LSW_START]   = ".........G.G..TG...GG.",
+    [ST_BRAKING_LSW_END]     = ".........G.G..TG...GG.",
+    [ST_KVO]                 = "..T.T....G.G..TGT..GGT",
 };
 
 static const char *const STATE_NAMES[ST_COUNT] = FSM_STATE_NAMES;
@@ -84,7 +85,7 @@ static bool has_fault_exit(Core1State_t st) {
 int main(void) {
     static const Core1State_t WAIT_STATES[] = {
         ST_HOMING,              ST_SEARCHING_EOT,     ST_CALIB_SEEK_START, ST_CALIB_SEEK_END,
-        ST_RELEASING_LSW_START, ST_RELEASING_LSW_END, ST_OCCLUSION_RELEASE,
+        ST_RELEASING_LSW_START, ST_RELEASING_LSW_END, ST_OCCLUSION_RELEASE, ST_KVO,
     };
     int fail = 0, count[128] = {0};
 

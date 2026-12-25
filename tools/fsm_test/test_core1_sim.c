@@ -23,20 +23,22 @@
 /* =========================================================================
  * Pasos de cada escenario
  * ========================================================================= */
-typedef enum { S_END, S_CMD, S_SEND, S_WAIT, S_RUN, S_DO } StepKind_t;
+typedef enum { S_END, S_CMD, S_SEND, S_PLAN, S_WAIT, S_RUN, S_DO } StepKind_t;
 typedef struct {
     StepKind_t kind;
     int        id;          /* S_CMD / S_SEND: comando. S_WAIT: estado */
     float      a, b;        /* S_CMD / S_SEND: parámetros. S_WAIT / S_RUN: ms */
     void     (*fn)(void);
     int        line;
+    DispensePlan_t plan;    /* S_PLAN: dosis en tramos */
 } Step_t;
-#define CMD(id, a, b)  { S_CMD, id, a, b, NULL, __LINE__ }
-#define SEND(id, a, b) { S_SEND, id, a, b, NULL, __LINE__ }  /* llega junto con el comando siguiente */
-#define WAIT(st, ms)   { S_WAIT, st, ms, 0, NULL, __LINE__ }
-#define RUN(ms)        { S_RUN, 0, ms, 0, NULL, __LINE__ }
-#define DO(fn)         { S_DO, 0, 0, 0, fn, __LINE__ }
-#define END            { S_END, 0, 0, 0, NULL, __LINE__ }
+#define CMD(id_, a_, b_)  { .kind = S_CMD, .id = id_, .a = a_, .b = b_, .line = __LINE__ }
+#define SEND(id_, a_, b_) { .kind = S_SEND, .id = id_, .a = a_, .b = b_, .line = __LINE__ }  /* llega junto con el comando siguiente */
+#define PLAN(n, ...)   { .kind = S_PLAN, .line = __LINE__, .plan = { .count = n, .seg = { __VA_ARGS__ } } }
+#define WAIT(st, ms)   { .kind = S_WAIT, .id = st, .a = ms, .line = __LINE__ }
+#define RUN(ms)        { .kind = S_RUN, .a = ms, .line = __LINE__ }
+#define DO(f)          { .kind = S_DO, .fn = f, .line = __LINE__ }
+#define END            { .kind = S_END, .line = __LINE__ }
 
 static const Step_t *s_step;
 static uint64_t      s_step_start_us;
@@ -69,15 +71,27 @@ static void on_cycle(void) {
         case S_RUN:
             if (waited < (uint64_t)s_step->a) return;
             break;
+        case S_PLAN: {
+            Core1CmdMessage_t m = { .id = CMD_START_DISPENSE, .payload.start_dispense = s_step->plan };
+            queue_try_add(&crosscore_cmd_queue, &m);
+            s_step++;
+            s_step_start_us = P.us;
+            return;
+        }
         case S_CMD:
         case S_SEND: {
-            static Core1CmdMessage_t m;
+            Core1CmdMessage_t m = {0};
             m.id = (Core1CmdID_t)s_step->id;
             if (m.id == CMD_STOP_MOTOR && s_stop_imm) m.id = CMD_STOP_IMMEDIATE;
-            /* start_dispense, move_linear y calibrate comparten disposición: dos floats */
-            m.payload.start_dispense.target_um = s_step->a;
-            m.payload.start_dispense.target_velocity_ums = s_step->b;
-            if (m.id == CMD_MOVE_NSTEPS) {
+            /* move_linear, home, start_kvo y calibrate comparten disposición: uno o dos floats */
+            m.payload.move_linear.target_um = s_step->a;
+            m.payload.move_linear.target_velocity_ums = s_step->b;
+            if (m.id == CMD_START_DISPENSE) {
+                m.payload.start_dispense = (DispensePlan_t){ .count = 1, .seg = {{ s_step->a, s_step->b }} };
+            } else if (m.id == CMD_SET_KVO) {
+                m.payload.kvo_config.enabled = s_step->a != 0;
+                m.payload.kvo_config.velocity_ums = s_step->b;
+            } else if (m.id == CMD_MOVE_NSTEPS) {
                 m.payload.move_nsteps.nsteps = (int32_t)s_step->a;
                 m.payload.move_nsteps.freq_hz = s_step->b;
             }
@@ -112,7 +126,8 @@ static void on_event(const SystemEvent_t *e) {
         s_state = (Core1State_t)e->payload.fsm.state_to;
         s_visits[s_state]++;
         if (s_state == ST_DISPENSING && (e->payload.fsm.state_from == ST_SYRINGE_ENGAGED ||
-                                         e->payload.fsm.state_from == ST_SET_NEW_DISPENSE))
+                                         e->payload.fsm.state_from == ST_SET_NEW_DISPENSE ||
+                                         e->payload.fsm.state_from == ST_KVO))
             s_dose_start_um = P.car_um;
         if (s_verbose) printf("%8.2f s  %s  x=%.1f dosis=%.1f\n", P.us / 1e6, get_state_name(s_state), P.car_um, dose());
     } else if (EV_IS_ALARM(e->id)) {
@@ -150,6 +165,8 @@ static void uv_cp_hold(void)      { P.gstat_hold = TMC_GSTAT_UV_CP; }
 static void uv_cp_clear(void)     { P.gstat_hold = 0; }
 
 static void expect_dose_1000(void)  { EXPECT(fabs(dose() - 1000) < 12, dose()); }
+static void expect_dose_1500(void)  { EXPECT(fabs(dose() - 1500) < 12, dose()); }
+static void expect_dose_500(void)   { EXPECT(fabs(dose() - 500) < 12, dose()); }
 static void expect_dose_30(void)    { EXPECT(fabs(dose() - 30) < 12, dose()); }
 static void expect_no_overdose(void){ EXPECT(dose() < 1012, dose()); }
 static void expect_dose_max_60(void){ EXPECT(dose() < 60, dose()); }
@@ -163,6 +180,15 @@ static void mark(void)              { s_mark = P.car_um; }
 static void expect_moved_max_60(void){ EXPECT(P.car_um - s_mark < 60, P.car_um - s_mark); }
 static void expect_still(void)      { EXPECT(!P.moving, P.v); EXPECT(fabs(P.car_um - s_mark) < 1, P.car_um - s_mark); }
 static void expect_unhomed(void)    { EXPECT(s_state == ST_UNHOMED, s_state); }
+static void near_end(void)          { P.motor_um += TRAVEL_UM - 20 - P.car_um; P.car_um = TRAVEL_UM - 20; }
+static void expect_eot(void)        { EXPECT(s_alarms == 1, s_alarms); EXPECT(s_last_alarm.alarm_id == EV_ALARM_EOT, s_last_alarm.alarm_id); }
+static void expect_v200(void)       { EXPECT(fabs(P.v - 200) < 1, P.v); }
+static void expect_v50(void)        { EXPECT(fabs(P.v - 50) < 1, P.v); }
+static void expect_kvo_1(void)      { EXPECT(P.moving && fabs(P.v - 1) < 0.01, P.v); }
+static void expect_kvo_3(void)      { EXPECT(P.moving && fabs(P.v - 3) < 0.01, P.v); }
+static void expect_moved_60(void)   { EXPECT(fabs(P.car_um - s_mark - 60) < 3, P.car_um - s_mark); }
+static void expect_one_dispensing(void) { EXPECT(s_visits[ST_DISPENSING] == 1, s_visits[ST_DISPENSING]); }
+static void expect_no_kvo(void)     { EXPECT(s_visits[ST_KVO] == 0, s_visits[ST_KVO]); }
 static void expect_calib_cut(void)  { EXPECT(s_visits[ST_CALIB_SEEK_END] == 0, s_visits[ST_CALIB_SEEK_END]); }
 
 /* Del encendido al émbolo en contacto. Los RUN(50) evitan que el comando caiga en el mismo ciclo
@@ -171,7 +197,7 @@ static void expect_calib_cut(void)  { EXPECT(s_visits[ST_CALIB_SEEK_END] == 0, s
     CMD(CMD_HOME, 1500, 0), WAIT(ST_READY_AT_HOME, 20000), RUN(50), \
     CMD(CMD_SEARCH_SYRINGE, 1200, 0), WAIT(ST_SYRINGE_ENGAGED, 20000), RUN(50)
 
-static const struct { const char *name; Step_t steps[24]; } SCENARIOS[] = {
+static const struct { const char *name; Step_t steps[32]; } SCENARIOS[] = {
     { "dosis normal", { READY,
         CMD(CMD_START_DISPENSE, 1000, 100), WAIT(ST_DISPENSE_COMPLETED, 15000),
         DO(expect_dose_1000), DO(expect_stopped), DO(expect_no_alarm), DO(expect_no_fault), END } },
@@ -256,6 +282,78 @@ static const struct { const char *name; Step_t steps[24]; } SCENARIOS[] = {
     { "un movimiento pedido justo antes de STOP no se ejecuta", { READY, DO(mark),
         SEND(CMD_MOVE_LINEAR_UM, 5000, 500), CMD(CMD_STOP_MOTOR, 0, 0),
         RUN(2000), DO(expect_still), DO(expect_unhomed), END } },
+    /* Dosis en tramos */
+    { "dosis de dos tramos", { READY,
+        PLAN(2, { 1000, 200 }, { 500, 50 }), RUN(3000), DO(expect_v200), RUN(5000), DO(expect_v50),
+        WAIT(ST_DISPENSE_COMPLETED, 20000),
+        DO(expect_dose_1500), DO(expect_one_dispensing), DO(expect_no_alarm), DO(expect_no_fault), END } },
+    { "dosis de cinco tramos: el error no se acumula", { READY,
+        PLAN(5, { 300, 100 }, { 300, 400 }, { 300, 20 }, { 300, 200 }, { 300, 50 }),
+        WAIT(ST_DISPENSE_COMPLETED, 60000), DO(expect_dose_1500), DO(expect_no_fault), END } },
+    { "oclusión en el primer tramo: al reanudar completa los dos", { READY,
+        PLAN(2, { 1000, 100 }, { 500, 50 }), RUN(3000), DO(occlude),
+        WAIT(ST_OCCLUSION_RELEASE, 12000), DO(clear_line), WAIT(ST_OCCLUSION_PAUSED, 10000), RUN(1000),
+        CMD(CMD_RESUME_DISPENSE, 0, 0), WAIT(ST_DISPENSE_COMPLETED, 60000), DO(expect_dose_1500), END } },
+    { "STOP borra los tramos que faltaban", { READY,
+        PLAN(2, { 1000, 200 }, { 500, 50 }), RUN(3000), CMD(CMD_STOP_MOTOR, 0, 0), RUN(1000), DO(mark),
+        RUN(70000), DO(expect_still), DO(expect_unhomed),
+        READY, CMD(CMD_START_DISPENSE, 1000, 100), WAIT(ST_DISPENSE_COMPLETED, 15000), RUN(2000),
+        DO(expect_dose_1000), DO(expect_stopped), DO(expect_no_fault), END } },
+    { "fsm_enc_reset durante la dosis no la repite", { READY,
+        PLAN(2, { 1000, 200 }, { 500, 50 }), RUN(2000), CMD(CMD_ENC_RESET, 0, 0),
+        WAIT(ST_DISPENSE_COMPLETED, 30000), DO(expect_dose_1500), DO(expect_no_fault), END } },
+    { "encoder sin señal en el segundo tramo", { READY,
+        PLAN(2, { 500, 200 }, { 1000, 100 }), RUN(4000), DO(enc_dead), WAIT(ST_FAULT, 20000),
+        DO(expect_stopped), DO(expect_no_overdose), END } },
+    { "nueva dosis después de la primera", { READY,
+        CMD(CMD_START_DISPENSE, 1000, 200), WAIT(ST_DISPENSE_COMPLETED, 10000), RUN(50),
+        CMD(CMD_CONTINUE_DISPENSE, 0, 0), WAIT(ST_SET_NEW_DISPENSE, 100),
+        CMD(CMD_START_DISPENSE, 500, 100), WAIT(ST_DISPENSE_COMPLETED, 10000), DO(expect_dose_500), END } },
+    /* KVO */
+    { "KVO al terminar la dosis, y dosis nueva desde ahí", { READY,
+        CMD(CMD_SET_KVO, 1, 1), CMD(CMD_START_DISPENSE, 1000, 200), WAIT(ST_KVO, 10000),
+        DO(expect_dose_1000), RUN(5000), DO(expect_kvo_1), DO(mark), RUN(60000), DO(expect_moved_60),
+        PLAN(1, { 500, 100 }), RUN(1000), CMD(CMD_SET_KVO, 0, 1),
+        WAIT(ST_DISPENSE_COMPLETED, 10000), DO(expect_dose_500), DO(expect_stopped),
+        DO(expect_no_alarm), DO(expect_no_fault), END } },
+    { "KVO desactivado: la dosis termina detenida", { READY,
+        CMD(CMD_SET_KVO, 0, 1), CMD(CMD_START_DISPENSE, 1000, 200), WAIT(ST_DISPENSE_COMPLETED, 10000),
+        RUN(5000), DO(expect_stopped), DO(expect_no_kvo), END } },
+    { "KVO sin jeringa seleccionada: no arranca", { READY,
+        CMD(CMD_SET_KVO, 1, 0), CMD(CMD_START_DISPENSE, 1000, 200), WAIT(ST_DISPENSE_COMPLETED, 10000),
+        DO(expect_no_kvo), DO(expect_no_fault), END } },
+    { "fsm_kvo: arranca, cambia de velocidad y STOP lo detiene", { READY,
+        CMD(CMD_START_KVO, 1, 0), WAIT(ST_KVO, 100), RUN(2000), DO(expect_kvo_1),
+        CMD(CMD_START_KVO, 3, 0), RUN(2000), DO(expect_kvo_3), WAIT(ST_KVO, 0),
+        CMD(CMD_STOP_MOTOR, 0, 0), RUN(30), DO(expect_stopped), DO(mark),
+        RUN(5000), DO(expect_still), DO(expect_unhomed), DO(expect_no_fault), END } },
+    { "STOP durante la dosis no pasa a KVO", { READY,
+        CMD(CMD_SET_KVO, 1, 1), CMD(CMD_START_DISPENSE, 1000, 200), RUN(2000),
+        CMD(CMD_STOP_MOTOR, 0, 0), RUN(2000), DO(expect_stopped), DO(expect_no_kvo), DO(expect_unhomed), END } },
+    { "oclusión en KVO: al reanudar vuelve a KVO", { READY,
+        CMD(CMD_START_DISPENSE, 1000, 200), WAIT(ST_DISPENSE_COMPLETED, 10000), RUN(50),
+        CMD(CMD_START_KVO, 3, 0), RUN(2000), DO(occlude), WAIT(ST_OCCLUSION_RELEASE, 400000), DO(clear_line),
+        WAIT(ST_OCCLUSION_PAUSED, 10000), RUN(1000), DO(expect_stopped),
+        CMD(CMD_RESUME_DISPENSE, 0, 0), WAIT(ST_KVO, 100), RUN(10000), DO(expect_kvo_3), DO(expect_no_fault), END } },
+    { "KVO llega al final del recorrido: frena y avisa", { READY,
+        CMD(CMD_START_KVO, 1, 0), RUN(2000), DO(near_end), WAIT(ST_END_OF_TRAVEL, 90000), RUN(2000),
+        DO(expect_stopped), DO(expect_eot), DO(expect_no_fault), END } },
+    { "KVO muy lento (0,05 um/s) contra el final del recorrido", { READY,
+        CMD(CMD_START_KVO, 0.05f, 0), RUN(2000), DO(near_end), WAIT(ST_END_OF_TRAVEL, 900000), RUN(2000),
+        DO(expect_stopped), DO(expect_eot), DO(expect_no_fault), END } },
+    /* Con 3 x 105 mm a esta velocidad, un plazo de 32 bits sin límite daría la vuelta y vencería enseguida */
+    { "KVO lento: el plazo no se desborda", { READY,
+        CMD(CMD_START_KVO, 0.07334f, 0), RUN(300000), WAIT(ST_KVO, 0), DO(expect_moving), DO(expect_no_fault), END } },
+    { "encoder sin señal en KVO", { READY,
+        CMD(CMD_START_KVO, 1, 0), RUN(60000), DO(enc_dead), DO(mark), WAIT(ST_FAULT, 60000),
+        DO(expect_stopped), DO(expect_moved_max_60), END } },
+    /* Final de carrera */
+    { "la dosis llega al final del recorrido: frena y avisa", { READY,
+        PLAN(2, { 1000, 200 }, { 500, 50 }), RUN(1000), DO(near_end), WAIT(ST_END_OF_TRAVEL, 90000), RUN(2000),
+        DO(expect_stopped), DO(expect_eot), DO(expect_no_fault), END } },
+    { "nsteps contra el final del recorrido: se detiene", { READY,
+        CMD(CMD_MOVE_NSTEPS, 100000, 2000), RUN(200), DO(near_end), WAIT(ST_END_OF_TRAVEL, 90000), RUN(2000),
+        DO(expect_stopped), DO(expect_no_alarm), DO(expect_no_fault), END } },
 };
 #define SCENARIO_COUNT ((int)(sizeof(SCENARIOS) / sizeof(SCENARIOS[0])))
 

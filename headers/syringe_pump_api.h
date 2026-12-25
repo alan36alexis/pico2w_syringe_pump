@@ -92,8 +92,27 @@ bool Pump_Mode_Purge(void);
 
 /**
  * Keep Vein Open (KVO) mode to maintain line patency after infusion.
+ * Same as fsm_kvo: runs at the configured rate until STOP, a new dose or the
+ * end of travel.
  */
 bool Pump_Mode_KVO(void);
+
+/**
+ * Configures KVO: whether the pump drops to it when the dose ends, and its rate
+ * (0.1 to 5.0 mL/h, in steps of 0.1). Kept across resets only with config_save.
+ * Returns false if the rate is out of range.
+ */
+bool Pump_SetKvo(bool enabled, float rate_ml_h);
+float Pump_GetKvoRate(void);
+
+/** KVO speed with the selected syringe (0 if there is none). */
+float Pump_GetKvoVelocityUms(void);
+
+/** The speed is within the KVO range with the selected syringe. */
+bool Pump_IsKvoVelocity(float velocity_ums);
+
+/** Sends the KVO configuration to Core 1. Needed after loading the configuration. */
+void Pump_SyncKvo(void);
 
 /**
  * Stops any current motor operation.

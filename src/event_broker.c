@@ -19,6 +19,8 @@ static void broker_side_effects(const SystemEvent_t *ev) {
     Pump_UpdatePressure(ev->payload.force.mmhg);
   if (ev->id == EV_APP_FSM_STATE)
     cmd_gate_update_fsm_state((Core1State_t)ev->payload.fsm.state_to);
+  if (ev->id == EV_MOT_ENCODER)
+    cmd_gate_update_position(ev->payload.motion.position_mm);
   power_manager_on_event(ev);
 }
 

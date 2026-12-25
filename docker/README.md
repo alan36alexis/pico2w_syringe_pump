@@ -30,7 +30,7 @@ El stack definido en [`docker/docker-compose.yml`](docker-compose.yml) orquesta 
 
 ### Contrato de Comunicación (Arquitectura EDA Multi-rate):
 * `bj/{id}/telemetry/realtime` (500 ms, QoS 0): Sensores de bajo nivel (`lsw`, `encoder`, `adc`, `pcal9555`, `motor`).
-* `bj/{id}/telemetry/session` (1000 ms, QoS 0): Infusión (`infused_ml`, `target_ml`, `rate_ml_h`, `elapsed_s`, `pressure_mmhg`, `position_mm`, `speed_ums`, `progress_pct`, `power_mode`, `charging`, `battery_pct`, `fsm_state`).
+* `bj/{id}/telemetry/session` (1000 ms, QoS 0): Infusión (`infused_ml`, `target_ml`, `rate_ml_h`, `elapsed_s`, `pressure_mmhg`, `position_mm`, `speed_ums`, `progress_pct`, `power_mode`, `charging`, `battery_pct`, `kvo_en`, `kvo_ml_h`, `fsm_state`).
 * `bj/{id}/telemetry/diag` (5000 ms, QoS 0): Diagnóstico (memoria, señal Wi-Fi, descartes MQTT, fallas del TMC2209).
 * `bj/{id}/state` (Por cambio, QoS 1, retain): Estado actual de la FSM.
 * `bj/{id}/setup` (Por cambio, QoS 1, retain): Jeringa seleccionada, recorrido y posición de acople. Todavía no está en el firmware.
@@ -210,6 +210,8 @@ mosquitto_pub -h localhost -t "bj/bj-deadbeef/cmd" -m '{"cid":12,"cmd":"fsm_disp
   * La **Barra de Progreso** comenzará a llenarse.
   * Los contadores de volumen infundido y tiempo transcurrido avanzarán continuamente.
   * La posición lineal del émbolo (`position_mm`) irá en aumento.
+
+Para probar tramos y KVO: `config_kvo,1,3` y luego `fsm_dispense,2000,200,500,50`. Al terminar queda en estado `21` (`ST_KVO`) hasta un `stop`.
 
 ---
 

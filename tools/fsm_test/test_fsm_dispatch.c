@@ -58,20 +58,26 @@ static void move_stub(TMC2209_t *m, float um, float vel) { (void)m; note(" mueve
 static void calib_stub(int32_t count) { note(" guarda_recorrido(%ld)", (long)count); }
 
 /* --- Condiciones que se combinan --- */
-enum { C_MOTOR, C_CALIB, C_ANTIBOLUS, C_REMAINING, C_CONTACT, C_COUNT };
-static const char *const COND_NAMES[C_COUNT] = { "motor", "calib", "antibolo", "resta", "contacto" };
+enum { C_MOTOR, C_CALIB, C_ANTIBOLUS, C_REMAINING, C_CONTACT, C_SEGMENT, C_KVO, C_IN_KVO, C_COUNT };
+static const char *const COND_NAMES[C_COUNT] = { "motor", "calib", "antibolo", "resta", "contacto",
+                                               "tramo", "kvo", "en_kvo" };
 #define COMBOS (1 << C_COUNT)
 
 static void run(Core1State_t st, Core1Event_t ev, int combo, char *out, size_t size) {
     static TMC2209_t motor;
-    ClosedLoopState_t scl = { .waiting_for_correction = true };
+    ClosedLoopState_t scl = { .waiting_for_correction = true, .expected_target_velocity_ums = 100.0f };
     int32_t enc = 0, a = 0, b = 0, sp = 0;
     FsmCtx_t ctx = {
         .motor = &motor, .move_linear_fn = move_stub, .on_calibration_complete_fn = calib_stub,
         .scl = &scl, .use_quadrature = true,
         .last_encoder_count = &enc, .last_encoder_a = &a, .last_encoder_b = &b,
         .last_speed_encoder_count = &sp,
-        .cmd_target_um = 2000.0f, .cmd_velocity_ums = 300.0f,
+        .cmd_velocity_ums = 300.0f,
+        .cmd_plan = { .count = 1, .seg = {{ 2000.0f, 300.0f }} },
+        /* primer tramo de 1000 um en curso; "tramo": queda otro de 500 um */
+        .plan = { .count = 1 + (combo >> C_SEGMENT & 1), .seg = {{ 1000.0f, 100.0f }, { 500.0f, 50.0f }} },
+        .kvo_enabled = combo >> C_KVO & 1, .kvo_config_ums = 1.0f,
+        .kvo_active = combo >> C_IN_KVO & 1, .kvo_velocity_ums = 2.0f,
         .dispense_target_um = 1000.0f, .dispense_velocity_ums = 100.0f,
         .syringe_start_encoder_count = 100,
         .motor_is_moving       = combo >> C_MOTOR & 1,
@@ -96,6 +102,8 @@ static void run(Core1State_t st, Core1Event_t ev, int combo, char *out, size_t s
     if (ctx.syringe_start_encoder_count != before.syringe_start_encoder_count)
         note(" pos_contacto=%ld", (long)ctx.syringe_start_encoder_count);
     if (ctx.dispense_target_um != before.dispense_target_um) note(" dosis=%.0f", ctx.dispense_target_um);
+    if (ctx.segment != before.segment) note(" tramo=%lu", (unsigned long)ctx.segment + 1);
+    if (ctx.plan.count == 0)           note(ctx.kvo_active ? " en_kvo" : " olvida_infusion");
     if (!scl.waiting_for_correction)                         note(" sin_correccion");
 
     if (next == st && s_log[0] == '\0') out[0] = '\0'; /* ignorado */

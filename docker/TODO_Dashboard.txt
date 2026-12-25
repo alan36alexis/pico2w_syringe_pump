@@ -218,8 +218,10 @@ DIFERENCIAS DEL SIMULADOR CON EL FIRMWARE (sin corregir)
 --------------------------------------------------------------------------------
 [ ] STOP y 'fsm_reset' dejan al simulador en ST_READY_AT_HOME; el firmware va a
     ST_UNHOMED y exige homing. El simulador permite reanudar donde la bomba no.
-[ ] El simulador acepta 'fsm_dispense' en cualquier estado; el firmware solo con la
-    jeringa acoplada (ST_SYRINGE_ENGAGED).
+[ ] "Restante" (Monitor) divide por el caudal actual: con una dosis de varios tramos es una
+    estimación equivocada. Falta que la bomba informe los tramos o el tiempo restante.
+[ ] El caudal de KVO se convierte a um/s con la jeringa que la bomba tiene elegida. Sin
+    'pump_select_syringe' en el firmware, con otra jeringa el caudal real es distinto.
 [ ] La burbuja lleva al simulador a ST_FAULT y corta el caudal; en el firmware solo
     notifica y el motor sigue (ai_comm/TODO_notes.txt, sección 0).
 

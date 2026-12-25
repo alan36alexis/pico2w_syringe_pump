@@ -61,7 +61,7 @@ REJECTED = [
     ("movimiento sin respuesta a su final", lambda m: m["transitions"].remove(
         row(m, "ST_HOMING", "iEV_TARGET_REACHED")), "no atiende"),
     ("estado sin salida", lambda m: m["states"].append(
-        {"id": 21, "name": "ST_NUEVO", "desc": "x"}), "sin salida"),
+        {"id": 99, "name": "ST_NUEVO", "desc": "x"}), "sin salida"),
     ("código dentro de un texto", lambda m: m["states"][0].update(desc="*/ int x;"), "marcas de comentario"),
     ("id que no es número", lambda m: m["states"][0].update(id="0"), "valor inválido"),
     ("borrar un estado que usa el C", lambda m: retire(m), "todavía se usa en src/cmd_gate.c"),
@@ -69,7 +69,9 @@ REJECTED = [
     ("quitar la detección de oclusión", lambda m: m["detectors"].pop(1), "protección ausente"),
     ("invertir la detección de oclusión", lambda m: det(m, op="<"), "protección ausente"),
     ("quitar la transición de oclusión", lambda m: m["transitions"].remove(
-        row(m, "ST_DISPENSING", "iEV_OCCLUSION_DETECTED")), "ningún estado atiende"),
+        row(m, "ST_DISPENSING", "iEV_OCCLUSION_DETECTED")), "ST_DISPENSING infunde y no atiende"),
+    ("KVO sin atender la oclusión", lambda m: m["transitions"].remove(
+        row(m, "ST_KVO", "iEV_OCCLUSION_DETECTED")), "ST_KVO infunde y no atiende"),
     ("detector sobre una protección", lambda m: m["detectors"].append(
         {**m["detectors"][0], "event": "iEV_TIMEOUT"}), "no se puede reemplazar"),
     ("detector de un evento que emite el C", lambda m: m["detectors"].append(
@@ -101,6 +103,9 @@ REJECTED = [
         m, {"do": "alarm", "alarm": "eot", "severity": 2}, to="ST_READY_AT_HOME"), "sigue en marcha"),
     ("seguir la dosis sin saber si queda", lambda m: row(
         m, "ST_OCCLUSION_PAUSED", "EV_CMD_RESUME_DISPENSE").pop("guard"), "necesita la condición"),
+    *((f"{name} sin su condición", lambda m, name=name: next(
+        r for r in m["transitions"] if r["action"] == name).pop("guard"), "necesita la condición")
+      for name in ("act_next_segment", "act_dose_to_kvo", "act_resume_kvo")),
     ("lista mal formada", lambda m: m.update(states=[1]), "se esperaba una lista"),
 ]
 
