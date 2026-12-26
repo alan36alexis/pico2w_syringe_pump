@@ -285,16 +285,20 @@ void core1_main(void) {
         current_state = ST_MANUAL_OVERRIDE;
         logger_send_motor_moving();
         scl.waiting_for_correction = false;
-        scl.expected_target_velocity_ums = 1500.0f;
-        tmc2209_move_linear_um_dma(global_motor, -105000.0f, 1500.0f);
+        scl.expected_target_velocity_ums =
+            cmd.payload.move_home.target_velocity_ums;
+        tmc2209_move_linear_um_dma(global_motor, -SEEK_TRAVEL_UM,
+                                   cmd.payload.move_home.target_velocity_ums);
         break;
 
       case CMD_HOME_END:
         current_state = ST_MANUAL_OVERRIDE;
         logger_send_motor_moving();
         scl.waiting_for_correction = false;
-        scl.expected_target_velocity_ums = 1500.0f;
-        tmc2209_move_linear_um_dma(global_motor, 105000.0f, 1500.0f);
+        scl.expected_target_velocity_ums =
+            cmd.payload.move_home.target_velocity_ums;
+        tmc2209_move_linear_um_dma(global_motor, SEEK_TRAVEL_UM,
+                                   cmd.payload.move_home.target_velocity_ums);
         break;
 
       case CMD_MOVE_NSTEPS:
@@ -333,7 +337,8 @@ void core1_main(void) {
         scl.start_encoder_count_cl = cl_start - enc;
         fsm_ctx.dispense_start_encoder_count -= enc;
         fsm_ctx.syringe_start_encoder_count -= enc;
-        logger_send_encoder_count(0, 0.0f);
+        fsm_ctx.position_known = false;
+        logger_send_encoder_count(0, 0.0f, PROGRESS_UNKNOWN);
         LOG_DEBUG("[ENC]: enc=RESET");
         break;
       }
@@ -465,6 +470,9 @@ void core1_main(void) {
     int32_t enc_now = read_encoder_count(pio1, sm_enc_q, sm_enc_a);
     fsm_ctx.motor_is_moving = is_moving;
     fsm_ctx.current_encoder_count = enc_now;
+    fsm_ctx.travel_encoder_count = calibration_max_encoder_count > 0
+                                       ? calibration_max_encoder_count
+                                       : MAX_TRAVEL_ENCODER_COUNT;
 
     // Sensores -> eventos, según los detectores de fsm.json. Un final de carrera
     // tiene prioridad; un sensor le gana a un comando del mismo ciclo.
@@ -491,13 +499,16 @@ void core1_main(void) {
     }
 
     if (was_moving && !is_moving) {
+      // Un contacto en este mismo ciclo vale: no es una búsqueda fallida
       if (active_event != iEV_LSW_START_HIT && active_event != iEV_LSW_END_HIT &&
-          active_event != iEV_OCCLUSION_DETECTED)
+          active_event != iEV_OCCLUSION_DETECTED &&
+          active_event != iEV_CONTACT_DETECTED)
         active_event = iEV_TARGET_REACHED;
       logger_send_motor_stopped();
       // Posición final: cmd_gate valida con ella el recorrido que queda
       logger_send_encoder_count(
-          enc_now, (float)enc_now * calc_um_per_pulse(USE_QUADRATURE_ENCODER) / 1000.0f);
+          enc_now, (float)enc_now * calc_um_per_pulse(USE_QUADRATURE_ENCODER) / 1000.0f,
+          fsm_travel_pct(&fsm_ctx, enc_now));
     } else if (!is_moving && !was_moving && current_state == ST_OCCLUSION_STOPPING) {
       if (fsm_ctx.auto_antibolus && active_event == EV_NONE) {
         active_event = iEV_TARGET_REACHED;
@@ -618,6 +629,8 @@ void core1_main(void) {
       }
 
       current_state = fsm_dispatch(&fsm_ctx, current_state, active_event);
+      if (active_event == iEV_ENCODER_STALL)
+        fsm_ctx.position_known = false; // el encoder pudo dejar de contar
     }
 
     // 5. TMC Driver Status (solo si el driver UART está activo y detectado)
@@ -676,17 +689,12 @@ void core1_main(void) {
       if (USE_QUADRATURE_ENCODER) {
         int32_t current_count = quadrature_encoder_get_count(pio1, sm_enc_q);
 
-        bool is_fsm_routine = (current_state >= ST_SEARCHING_SYRINGE &&
-                               current_state <= ST_OCCLUSION_PAUSED) ||
-                              current_state == ST_KVO;
-        if (counter % 50 == 0 && is_fsm_routine && is_moving) {
-          float pos_pct = current_state == ST_DISPENSING
-                              ? fsm_dispense_progress_pct(&fsm_ctx)
-                          : current_state == ST_KVO
-                              ? 100.0f // la dosis ya terminó
-                              : tmc2209_get_move_progress_pct(global_motor);
+        float pos_pct;
+        if (counter % 50 == 0 && is_moving && current_state == prev_state &&
+            fsm_progress_pct(&fsm_ctx, current_state, &pos_pct)) {
           float pos_mm = (float)current_count * calc_um_per_pulse(USE_QUADRATURE_ENCODER) / 1000.0f;
-          logger_send_motor_progress(pos_pct, pos_mm);
+          logger_send_motor_progress(pos_pct, pos_mm,
+                                     fsm_travel_pct(&fsm_ctx, current_count));
         }
 
         if (counter % 10 == 0) {
@@ -710,7 +718,8 @@ void core1_main(void) {
         if (counter % 50 == 0 && is_moving)
           logger_send_encoder_count(current_count,
                                     current_count * calc_um_per_pulse(true) /
-                                        1000.0f);
+                                        1000.0f,
+                                    fsm_travel_pct(&fsm_ctx, current_count));
         last_encoder_count = current_count;
       } else {
         int32_t a = pulse_counter_get_count(pio1, sm_enc_a);
@@ -740,13 +749,6 @@ void core1_main(void) {
           last_encoder_b = b;
         }
       }
-    }
-
-    if (prev_state == ST_DISPENSING &&
-        (current_state == ST_DISPENSE_COMPLETED || current_state == ST_KVO)) {
-      float final_pos = (float)last_encoder_count * calc_um_per_pulse(USE_QUADRATURE_ENCODER) / 1000.0f;
-      CORE1_EMIT(EV_MOT_PROGRESS, motion,
-                 ((DtoMotion_t){.progress_pct = 100.0f, .position_mm = final_pos}));
     }
 
     // Telemetría periódica de hardware Core 1 (2 Hz = cada 500 ms reales)
@@ -784,8 +786,24 @@ void core1_main(void) {
       tmc_flags_seen = 0;
     }
 
-    if (current_state != prev_state)
+    if (current_state != prev_state) {
       logger_send_fsm_state(current_state);
+      // Después del estado: power_manager lo usa para guardar solo el avance de la dosis
+      bool seeking = prev_state == ST_HOMING || prev_state == ST_SEARCHING_EOT ||
+                     prev_state == ST_CALIB_SEEK_START ||
+                     prev_state == ST_CALIB_SEEK_END;
+      bool at_lsw = current_state == ST_BRAKING_LSW_START ||
+                    current_state == ST_BRAKING_LSW_END ||
+                    current_state == ST_RELEASING_LSW_START ||
+                    current_state == ST_RELEASING_LSW_END;
+      float pct = 100.0f;
+      if ((seeking && at_lsw) ||
+          fsm_progress_pct(&fsm_ctx, current_state, &pct))
+        logger_send_motor_progress(
+            pct, (float)last_encoder_count *
+                     calc_um_per_pulse(USE_QUADRATURE_ENCODER) / 1000.0f,
+            fsm_travel_pct(&fsm_ctx, last_encoder_count));
+    }
 
     counter++;
     sleep_ms(10);

@@ -191,7 +191,7 @@ class PumpContext:
     contact_mm:               Optional[float] = None  # position_mm al acoplar; None sin acople
     travel_calibrated:        bool       = False
     speed_ums:                float      = 0.0
-    progress_pct:             float      = 0.0
+    progress_pct:             Optional[float] = None  # None: no se sabe cuánto falta
     fsm_state:                Core1State = Core1State.ST_READY_AT_HOME
     alarms:                   PumpAlarms = field(default_factory=PumpAlarms)
     pcal_inputs:              dict       = field(default_factory=lambda: {
@@ -354,6 +354,10 @@ class SyringePumpSimulator:
         self._set_fsm_state(state)
         self._state_timer = duration_s
         self._pending_fsm_transition = next_state
+        self._move_start_mm = self._ctx.carriage_mm
+        # Sin referencia del encoder tampoco se sabe cuánto falta hasta un switch
+        unknown = state == Core1State.ST_SEARCHING_SYRINGE or self._ctx.encoder_zero_mm
+        self._ctx.progress_pct = None if unknown else 0.0
 
     def _advance_move(self, delta_s: float):
         """Mueve el carro hacia el destino del estado, para llegar cuando vence el temporizador."""
@@ -368,6 +372,10 @@ class SyringePumpSimulator:
             return
         pos = self._ctx.carriage_mm
         self._move_to(pos + (target - pos) * min(1.0, delta_s / max(self._state_timer, 1e-6)))
+        if self._ctx.progress_pct is not None:
+            total = target - self._move_start_mm
+            moved = self._ctx.carriage_mm - self._move_start_mm
+            self._ctx.progress_pct = min(100.0, moved / total * 100.0) if total else 100.0
 
     def _ml_h_to_um_s(self, rate_ml_h: float) -> float:
         mm_h = self._ml_to_mm(rate_ml_h)
@@ -457,6 +465,9 @@ class SyringePumpSimulator:
                         ctx.travel_calibrated = True
                     self._set_fsm_state(next_st)
 
+                    # Al tocar un switch, la operación está completa y hay referencia
+                    if next_st in (Core1State.ST_RELEASING_LSW_START, Core1State.ST_END_OF_TRAVEL):
+                        ctx.progress_pct = 100.0
                     # Encadenamientos de estados
                     if next_st == Core1State.ST_RELEASING_LSW_START:
                         ctx.encoder_zero_mm = 0.0
@@ -468,6 +479,8 @@ class SyringePumpSimulator:
                     elif next_st == Core1State.ST_CALIB_SEEK_END:
                         ctx.encoder_zero_mm = 0.0
                         self._move_to(0.0)
+                        self._move_start_mm = 0.0
+                        ctx.progress_pct = 0.0
                         self._state_timer = 1.5
                         self._pending_fsm_transition = Core1State.ST_END_OF_TRAVEL
                     elif next_st == Core1State.ST_OCCLUSION_RELEASE:
@@ -536,7 +549,8 @@ class SyringePumpSimulator:
                 f'"pressure_mmhg":{ctx.current_pressure_mmhg:.1f},'
                 f'"position_mm":{ctx.position_mm:.2f},'
                 f'"speed_ums":{ctx.speed_ums:.1f},'
-                f'"progress_pct":{ctx.progress_pct:.1f},'
+                f'"progress_pct":{"null" if ctx.progress_pct is None else format(ctx.progress_pct, ".1f")},'
+                f'"travel_pct":{"null" if ctx.encoder_zero_mm else format(min(100.0, ctx.carriage_mm / TRAVEL_MM * 100.0), ".1f")},'
                 f'"power_mode":"{mode}","charging":{charging},"battery_pct":{pct},'
                 f'"kvo_en":{int(ctx.kvo_enabled)},"kvo_ml_h":{ctx.kvo_rate_ml_h:.1f}}}'
             )

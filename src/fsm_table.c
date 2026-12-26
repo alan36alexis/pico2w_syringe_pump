@@ -45,6 +45,7 @@
     *(ctx)->last_encoder_b           = 0;                                       \
     *(ctx)->last_speed_encoder_count = 0;                                       \
     (ctx)->scl->start_encoder_count_cl = 0;                                    \
+    (ctx)->position_known = true;                                               \
 } while (0)
 
 /* Set the Layer-3 deadline for a move of |dist_um| at vel_ums. */
@@ -142,13 +143,39 @@ static void run_kvo(FsmCtx_t *ctx, float vel_ums) {
     ctx->kvo_active       = true;
     ctx->kvo_velocity_ums = vel_ums;
     LOG_DEBUG("[FSM]: kvo=RUN v=%.3f", vel_ums);
-    do_move(ctx, KVO_TRAVEL_UM, vel_ums);
+    do_move(ctx, SEEK_TRAVEL_UM, vel_ums); // sin dosis: lo corta un comando, una oclusión o LSW_END
 }
 
 float fsm_dispense_progress_pct(const FsmCtx_t *ctx) {
     float total = dispense_plan_total_um(&ctx->plan);
     if (total <= 0.0f) return 0.0f;
     return fminf(fmaxf(calc_dispense_moved_um(ctx) / total * 100.0f, 0.0f), 100.0f);
+}
+
+bool fsm_progress_pct(const FsmCtx_t *ctx, Core1State_t state, float *pct) {
+    bool to_start = state == ST_HOMING || state == ST_CALIB_SEEK_START;
+    bool to_end   = state == ST_SEARCHING_EOT || state == ST_CALIB_SEEK_END;
+
+    *pct = PROGRESS_UNKNOWN;
+    if (state == ST_DISPENSING) {
+        *pct = fsm_dispense_progress_pct(ctx);
+    } else if (state == ST_DISPENSE_COMPLETED || state == ST_KVO) {
+        *pct = 100.0f;
+    } else if (to_start || to_end) {
+        int32_t start = ctx->scl->start_encoder_count_cl;
+        int32_t total = (to_end ? ctx->travel_encoder_count : 0) - start;
+        /* El 100 % se informa recién al tocar el switch */
+        if (ctx->position_known && total != 0)
+            *pct = fminf(fmaxf((float)(ctx->current_encoder_count - start) / (float)total * 100.0f, 0.0f), 99.9f);
+    } else if (state != ST_SEARCHING_SYRINGE && state != ST_MANUAL_OVERRIDE) {
+        return false;
+    }
+    return true;
+}
+
+float fsm_travel_pct(const FsmCtx_t *ctx, int32_t encoder_count) {
+    if (!ctx->position_known || ctx->travel_encoder_count <= 0) return PROGRESS_UNKNOWN;
+    return fminf(fmaxf((float)encoder_count / (float)ctx->travel_encoder_count * 100.0f, 0.0f), 100.0f);
 }
 
 /* LSW_END con una infusión en curso: el paciente deja de recibir la droga. */
@@ -250,10 +277,10 @@ static void act_fault_stop(FsmCtx_t *ctx) {
 static void act_home_start(FsmCtx_t *ctx) {
     ctx->has_syringe_contact = false;
     ctx->syringe_start_encoder_count = 0;
-    closed_loop_init_move(ctx->scl, -105000.0f, ctx->cmd_velocity_ums,
+    closed_loop_init_move(ctx->scl, -SEEK_TRAVEL_UM, ctx->cmd_velocity_ums,
                           ctx->current_encoder_count);
-    ctx->move_linear_fn(ctx->motor, -105000.0f, ctx->cmd_velocity_ums);
-    SET_DEADLINE(ctx, -105000.0f, ctx->cmd_velocity_ums);
+    ctx->move_linear_fn(ctx->motor, -SEEK_TRAVEL_UM, ctx->cmd_velocity_ums);
+    SET_DEADLINE(ctx, -SEEK_TRAVEL_UM, ctx->cmd_velocity_ums);
 }
 
 /* Begin calibration: seek toward LSW_START. Sets is_calibrating flag used by
@@ -262,9 +289,9 @@ static void act_calib_seek_start(FsmCtx_t *ctx) {
     float vel = (ctx->calib_move_vel_ums > 0.0f) ? ctx->calib_move_vel_ums
                                                  : CALIBRATION_MOVE_SPEED;
     ctx->is_calibrating = true;
-    closed_loop_init_move(ctx->scl, -105000.0f, vel, ctx->current_encoder_count);
-    ctx->move_linear_fn(ctx->motor, -105000.0f, vel);
-    SET_DEADLINE(ctx, -105000.0f, vel);
+    closed_loop_init_move(ctx->scl, -SEEK_TRAVEL_UM, vel, ctx->current_encoder_count);
+    ctx->move_linear_fn(ctx->motor, -SEEK_TRAVEL_UM, vel);
+    SET_DEADLINE(ctx, -SEEK_TRAVEL_UM, vel);
 }
 
 /* Normal homing complete (non-calibration path).  The position reference was
@@ -282,9 +309,9 @@ static void act_seek_calib_end(FsmCtx_t *ctx) {
     float vel = (ctx->calib_seek_vel_ums > 0.0f) ? ctx->calib_seek_vel_ums
                                                  : CALIBRATION_SEEK_SPEED;
     tmc2209_stop(ctx->motor);
-    closed_loop_init_move(ctx->scl, 105000.0f, vel, ctx->current_encoder_count);
-    ctx->move_linear_fn(ctx->motor, 105000.0f, vel);
-    SET_DEADLINE(ctx, 105000.0f, vel);
+    closed_loop_init_move(ctx->scl, SEEK_TRAVEL_UM, vel, ctx->current_encoder_count);
+    ctx->move_linear_fn(ctx->motor, SEEK_TRAVEL_UM, vel);
+    SET_DEADLINE(ctx, SEEK_TRAVEL_UM, vel);
 }
 
 /* After braking on LSW_START: begin controlled release. */
@@ -357,9 +384,9 @@ static void act_abort_occlusion(FsmCtx_t *ctx) {
 }
 
 static void act_search_eot(FsmCtx_t *ctx) {
-    closed_loop_init_move(ctx->scl, 105000.0f, 1200.0f, ctx->current_encoder_count);
-    ctx->move_linear_fn(ctx->motor, 105000.0f, 1200.0f);
-    SET_DEADLINE(ctx, 105000.0f, 1200.0f);
+    closed_loop_init_move(ctx->scl, SEEK_TRAVEL_UM, 1200.0f, ctx->current_encoder_count);
+    ctx->move_linear_fn(ctx->motor, SEEK_TRAVEL_UM, 1200.0f);
+    SET_DEADLINE(ctx, SEEK_TRAVEL_UM, 1200.0f);
 }
 
 static void act_stop_at_eot(FsmCtx_t *ctx) {

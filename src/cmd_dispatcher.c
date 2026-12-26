@@ -7,6 +7,7 @@
 #include "core0_main.h"
 #include "core1_main.h"
 #include "syringe_pump_api.h"
+#include "system_config.h"
 #include "system_queues.h"
 #include "serial_consumer.h"
 #include "pico/cyw43_arch.h"
@@ -160,12 +161,16 @@ CmdDispatchResult_t cmd_dispatch_string(const char *str, CmdSource_t src, int32_
     // ------------------------------------------------------------------
     // Low-level motor commands (bypass FSM state validation)
     // ------------------------------------------------------------------
-    if (strncmp(str, "home_start,", 11) == 0) {
-        bool ok = cmd_send_home_start((float)atof(str + 11));
-        return dispatch_result(ok, ok ? "ok" : "queue_full", src, CMD_ACTION_LOWLEVEL);
-    }
-    if (strncmp(str, "home_end,", 9) == 0) {
-        bool ok = cmd_send_home_end((float)atof(str + 9));
+    bool home_start = strncmp(str, "home_start,", 11) == 0;
+    if (home_start || strncmp(str, "home_end,", 9) == 0) {
+        // Con velocidad 0 usan la de homing, igual que fsm_home
+        float vel;
+        if (parse_floats(str + (home_start ? 11 : 9), &vel, 1) != 1 || vel < 0.0f) {
+            serial_log("CMD", "err=format cmd=%s", home_start ? "home_start" : "home_end");
+            return dispatch_result(false, "bad_format", src, CMD_ACTION_LOWLEVEL);
+        }
+        if (vel == 0.0f) vel = FSM_HOME_VELOCITY_UMS;
+        bool ok = home_start ? cmd_send_home_start(vel) : cmd_send_home_end(vel);
         return dispatch_result(ok, ok ? "ok" : "queue_full", src, CMD_ACTION_LOWLEVEL);
     }
     if (strncmp(str, "nsteps,", 7) == 0) {

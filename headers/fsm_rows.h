@@ -78,8 +78,9 @@ static const Transition_t TRANSITIONS[] = {
     /* --- ST_SEARCHING_SYRINGE: Avanza hasta tocar el émbolo --- */
     { ST_SEARCHING_SYRINGE, iEV_CONTACT_DETECTED, ST_SYRINGE_ENGAGED,
       act_stop_on_contact, NULL },
-    { ST_SEARCHING_SYRINGE, iEV_TARGET_REACHED, ST_SYRINGE_ENGAGED,
-      act_stop_on_contact, NULL },
+    /* Layer 1: motor ran the full search without touching the plunger */
+    { ST_SEARCHING_SYRINGE, iEV_TARGET_REACHED, ST_FAULT,
+      act_fault_stop, NULL },
 
     /* --- ST_SYRINGE_ENGAGED: Émbolo en contacto --- */
     { ST_SYRINGE_ENGAGED, EV_CMD_START_DISPENSE, ST_DISPENSING,

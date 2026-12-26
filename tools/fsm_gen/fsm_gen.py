@@ -77,7 +77,7 @@ MAX_DETECTORS, MAX_SAMPLES = 16, 200  # FSM_DETECT_MAX
 BLOCKS = {
     "stop": {"name": "Cortar los pulsos del motor", "motor": True},
     "brake": {"name": "Frenar con rampa", "motor": True, "moves": "brake"},
-    "move": {"name": "Mover", "motor": True, "args": {"mm": (-105, 105), "um_s": (1, 1500)}},
+    "move": {"name": "Mover", "motor": True, "args": {"mm": (-85, 85), "um_s": (1, 1500)}},
     "dispense_remaining": {"name": "Avanzar lo que falta de la dosis", "motor": True, "moves": "fwd"},
     "relieve": {"name": "Retroceder para aliviar la presión", "motor": True, "moves": "rev"},
     "alarm": {"name": "Emitir alarma", "args": {"alarm": ("occlusion", "eot"), "severity": (1, 3)}},

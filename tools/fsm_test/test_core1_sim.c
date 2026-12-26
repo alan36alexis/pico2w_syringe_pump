@@ -51,6 +51,10 @@ static int           s_visits[ST_COUNT];
 static int           s_alarms;
 static DtoAlarm_t    s_last_alarm;
 static double        s_dose_start_um;
+static int           s_pct_events;
+static double        s_pct = -99, s_pct_max_err;  /* último avance; error contra la posición real */
+static double        s_seek_from;
+static double        s_travel_pct = -99, s_travel_max_err;  /* ídem, ubicación del carro */
 static double dose(void) { return P.car_um - s_dose_start_um; }
 
 static void fail(const char *what, double got) {
@@ -59,7 +63,10 @@ static void fail(const char *what, double got) {
 }
 #define EXPECT(cond, got) do { if (!(cond)) fail(#cond, (double)(got)); } while (0)
 
+static bool s_contact_at_stop;  /* el émbolo aparece justo cuando el motor se detiene */
+
 static void on_cycle(void) {
+    if (s_contact_at_stop && !P.moving) P.extra_force_v = 0.5;
     for (;;) {
         uint64_t waited = (P.us - s_step_start_us) / 1000;
         switch (s_step->kind) {
@@ -125,11 +132,28 @@ static void on_event(const SystemEvent_t *e) {
     if (e->id == EV_APP_FSM_STATE) {
         s_state = (Core1State_t)e->payload.fsm.state_to;
         s_visits[s_state]++;
+        if (s_state == ST_HOMING || s_state == ST_SEARCHING_EOT || s_state == ST_CALIB_SEEK_START || s_state == ST_CALIB_SEEK_END)
+            s_seek_from = P.car_um;
         if (s_state == ST_DISPENSING && (e->payload.fsm.state_from == ST_SYRINGE_ENGAGED ||
                                          e->payload.fsm.state_from == ST_SET_NEW_DISPENSE ||
                                          e->payload.fsm.state_from == ST_KVO))
             s_dose_start_um = P.car_um;
         if (s_verbose) printf("%8.2f s  %s  x=%.1f dosis=%.1f\n", P.us / 1e6, get_state_name(s_state), P.car_um, dose());
+    }
+    if (e->id == EV_MOT_PROGRESS || e->id == EV_MOT_ENCODER) {
+        s_travel_pct = e->payload.motion.travel_pct;
+        if (s_travel_pct >= 0)
+            s_travel_max_err = fmax(s_travel_max_err, fabs(s_travel_pct - fmin(fmax(P.car_um / TRAVEL_UM, 0), 1) * 100));
+    }
+    if (e->id == EV_MOT_PROGRESS) {
+        s_pct = e->payload.motion.progress_pct;
+        s_pct_events++;
+        bool fwd = s_state == ST_SEARCHING_EOT || s_state == ST_CALIB_SEEK_END;
+        if ((fwd || s_state == ST_HOMING || s_state == ST_CALIB_SEEK_START) && s_pct >= 0) {
+            double real = (P.car_um - s_seek_from) / ((fwd ? TRAVEL_UM : 0) - s_seek_from) * 100;
+            s_pct_max_err = fmax(s_pct_max_err, fabs(s_pct - real));
+        }
+        if (s_verbose) printf("%8.2f s  avance %.1f\n", P.us / 1e6, s_pct);
     } else if (EV_IS_ALARM(e->id)) {
         s_alarms++;
         s_last_alarm = e->payload.alarm;
@@ -155,6 +179,8 @@ bool queue_try_remove(queue_t *q, void *data) {
 /* =========================================================================
  * Escenarios
  * ========================================================================= */
+static void near_end(void);
+static void past_end(void)        { P.motor_um = P.car_um = TRAVEL_UM + 800; P.enc_true = (long)floor(P.car_um / calc_um_per_pulse(true)); }
 static void enc_dead(void)        { P.enc_fault = ENC_DEAD; }
 static void enc_one_channel(void) { P.enc_fault = ENC_ONE_CHANNEL; }
 static void jam(void)             { P.jam = true; }
@@ -163,6 +189,17 @@ static void clear_line(void)      { P.occlusion_um = 1e9; }
 static void drv_err_once(void)    { P.gstat = TMC_GSTAT_DRV_ERR; }
 static void uv_cp_hold(void)      { P.gstat_hold = TMC_GSTAT_UV_CP; }
 static void uv_cp_clear(void)     { P.gstat_hold = 0; }
+
+static void no_plunger(void)      { P.extra_force_v = -0.5; }
+static void contact_at_stop(void) { s_contact_at_stop = true; }
+/* Con 84 mm de recorrido el switch de fin corta antes que los 90 mm de búsqueda: alarga el riel */
+static void longer_rail(void) {
+    P.motor_um -= 15000; P.car_um -= 15000;
+    P.enc_true = (long)floor(P.car_um / calc_um_per_pulse(true));
+}
+
+/* Lleva el carro junto al switch de fin sin que el encoder lo cuente */
+static void near_end_keep_dose(void) { near_end(); P.enc_true = (long)floor(P.car_um / calc_um_per_pulse(true)); }
 
 static void expect_dose_1000(void)  { EXPECT(fabs(dose() - 1000) < 12, dose()); }
 static void expect_dose_1500(void)  { EXPECT(fabs(dose() - 1500) < 12, dose()); }
@@ -184,11 +221,24 @@ static void near_end(void)          { P.motor_um += TRAVEL_UM - 20 - P.car_um; P
 static void expect_eot(void)        { EXPECT(s_alarms == 1, s_alarms); EXPECT(s_last_alarm.alarm_id == EV_ALARM_EOT, s_last_alarm.alarm_id); }
 static void expect_v200(void)       { EXPECT(fabs(P.v - 200) < 1, P.v); }
 static void expect_v50(void)        { EXPECT(fabs(P.v - 50) < 1, P.v); }
+static void expect_back_500(void)  { EXPECT(P.moving && P.dir < 0 && fabs(P.v - 500) < 1, P.v); }
+static void expect_fwd_800(void)   { EXPECT(P.moving && P.dir > 0 && fabs(P.v - 800) < 1, P.v); }
+static void pct_clear(void)         { s_pct_events = 0; }
+static void expect_pct_na(void)     { EXPECT(s_pct == PROGRESS_UNKNOWN, s_pct); }
+static void expect_pct_mid(void)    { EXPECT(s_pct > 5 && s_pct < 95, s_pct); }
+static void expect_pct_100(void)    { EXPECT(s_pct == 100, s_pct); EXPECT(s_pct_max_err < 1, s_pct_max_err); }
+static void expect_pct_held(void)   { EXPECT(s_pct_events == 0, s_pct_events); expect_pct_mid(); }
+static void expect_travel_na(void)  { EXPECT(s_travel_pct == PROGRESS_UNKNOWN, s_travel_pct); }
+static void expect_at_home(void)    { EXPECT(s_travel_pct >= 0 && s_travel_pct < 1, s_travel_pct); EXPECT(s_travel_max_err < 1, s_travel_max_err); }
+static void expect_at_13(void)      { EXPECT(fabs(s_travel_pct - 13) < 0.5, s_travel_pct); EXPECT(s_travel_max_err < 1, s_travel_max_err); }
+static void expect_at_end(void)     { EXPECT(s_travel_pct > 99, s_travel_pct); EXPECT(s_travel_max_err < 1, s_travel_max_err); }
+static void enc_reset(void)         { queue_try_add(&crosscore_cmd_queue, &(Core1CmdMessage_t){ .id = CMD_ENC_RESET }); }
 static void expect_kvo_1(void)      { EXPECT(P.moving && fabs(P.v - 1) < 0.01, P.v); }
 static void expect_kvo_3(void)      { EXPECT(P.moving && fabs(P.v - 3) < 0.01, P.v); }
 static void expect_moved_60(void)   { EXPECT(fabs(P.car_um - s_mark - 60) < 3, P.car_um - s_mark); }
 static void expect_one_dispensing(void) { EXPECT(s_visits[ST_DISPENSING] == 1, s_visits[ST_DISPENSING]); }
 static void expect_no_kvo(void)     { EXPECT(s_visits[ST_KVO] == 0, s_visits[ST_KVO]); }
+static void expect_not_engaged(void) { EXPECT(s_visits[ST_SYRINGE_ENGAGED] == 0, s_visits[ST_SYRINGE_ENGAGED]); }
 static void expect_calib_cut(void)  { EXPECT(s_visits[ST_CALIB_SEEK_END] == 0, s_visits[ST_CALIB_SEEK_END]); }
 
 /* Del encendido al émbolo en contacto. Los RUN(50) evitan que el comando caiga en el mismo ciclo
@@ -341,9 +391,9 @@ static const struct { const char *name; Step_t steps[32]; } SCENARIOS[] = {
     { "KVO muy lento (0,05 um/s) contra el final del recorrido", { READY,
         CMD(CMD_START_KVO, 0.05f, 0), RUN(2000), DO(near_end), WAIT(ST_END_OF_TRAVEL, 900000), RUN(2000),
         DO(expect_stopped), DO(expect_eot), DO(expect_no_fault), END } },
-    /* Con 3 x 105 mm a esta velocidad, un plazo de 32 bits sin límite daría la vuelta y vencería enseguida */
+    /* A esta velocidad, un plazo de 32 bits sin límite daría la vuelta y vencería enseguida */
     { "KVO lento: el plazo no se desborda", { READY,
-        CMD(CMD_START_KVO, 0.07334f, 0), RUN(300000), WAIT(ST_KVO, 0), DO(expect_moving), DO(expect_no_fault), END } },
+        CMD(CMD_START_KVO, DEADLINE_K * SEEK_TRAVEL_UM / 4295060.0f, 0), RUN(300000), WAIT(ST_KVO, 0), DO(expect_moving), DO(expect_no_fault), END } },
     { "encoder sin señal en KVO", { READY,
         CMD(CMD_START_KVO, 1, 0), RUN(60000), DO(enc_dead), DO(mark), WAIT(ST_FAULT, 60000),
         DO(expect_stopped), DO(expect_moved_max_60), END } },
@@ -354,6 +404,47 @@ static const struct { const char *name; Step_t steps[32]; } SCENARIOS[] = {
     { "nsteps contra el final del recorrido: se detiene", { READY,
         CMD(CMD_MOVE_NSTEPS, 100000, 2000), RUN(200), DO(near_end), WAIT(ST_END_OF_TRAVEL, 90000), RUN(2000),
         DO(expect_stopped), DO(expect_no_alarm), DO(expect_no_fault), END } },
+    { "home_start y home_end usan la velocidad pedida", {
+        CMD(CMD_HOME_START, 500, 0), RUN(1000), DO(expect_back_500), CMD(CMD_STOP_MOTOR, 0, 0), RUN(500),
+        CMD(CMD_HOME_END, 800, 0), RUN(1000), DO(expect_fwd_800), DO(expect_no_fault), END } },
+    /* Porcentaje de avance */
+    { "avance: sin dato en el primer homing y al buscar la jeringa", {
+        CMD(CMD_HOME, 1500, 0), RUN(1000), DO(expect_pct_na), DO(expect_travel_na), WAIT(ST_READY_AT_HOME, 20000), DO(expect_pct_100), RUN(50), DO(expect_at_home),
+        CMD(CMD_SEARCH_SYRINGE, 1200, 0), RUN(3000), DO(expect_pct_na), WAIT(ST_SYRINGE_ENGAGED, 20000), DO(expect_pct_na), END } },
+    { "avance y ubicación: fin de recorrido y homing, contra la posición real", { READY,
+        CMD(CMD_START_DISPENSE, 1000, 100), WAIT(ST_DISPENSE_COMPLETED, 15000), RUN(50),
+        DO(expect_pct_100), DO(expect_at_13),   /* dosis completa con el carro a 11 de 84 mm */
+        CMD(CMD_SEARCH_EOT, 0, 0), RUN(30000), DO(expect_pct_mid), WAIT(ST_END_OF_TRAVEL, 90000), DO(expect_pct_100), RUN(50), DO(expect_at_end),
+        CMD(CMD_HOME, 1500, 0), RUN(20000), DO(expect_pct_mid), WAIT(ST_READY_AT_HOME, 90000), DO(expect_pct_100),
+        DO(expect_no_fault), END } },
+    { "avance: calibración", {
+        CMD(CMD_HOME, 1500, 0), WAIT(ST_READY_AT_HOME, 20000), RUN(50),
+        CMD(CMD_CALIBRATE, 1500, 1500), WAIT(ST_CALIB_SEEK_END, 30000), RUN(20000), DO(expect_pct_mid),
+        WAIT(ST_END_OF_TRAVEL, 90000), DO(expect_pct_100), DO(expect_no_fault), END } },
+    { "avance: una oclusión conserva el de la dosis", { READY,
+        CMD(CMD_START_DISPENSE, 6000, 200), RUN(12000), DO(expect_pct_mid), DO(occlude), WAIT(ST_OCCLUSION_STOPPING, 20000), DO(pct_clear),
+        WAIT(ST_OCCLUSION_PAUSED, 60000), RUN(1000), DO(expect_pct_held), END } },
+    { "avance: una dosis cortada por el final del recorrido no llega a 100", { READY,
+        CMD(CMD_START_DISPENSE, 6000, 200), RUN(10000), DO(expect_pct_mid), DO(near_end_keep_dose), WAIT(ST_BRAKING_LSW_END, 60000), DO(pct_clear),
+        WAIT(ST_END_OF_TRAVEL, 60000), RUN(1000), DO(expect_pct_held), END } },
+    { "avance: sin dato si se borró la referencia", { READY,
+        CMD(CMD_START_DISPENSE, 1000, 100), WAIT(ST_DISPENSE_COMPLETED, 15000), DO(enc_reset), RUN(50),
+        CMD(CMD_HOME, 1500, 0), RUN(3000), DO(expect_pct_na), DO(expect_travel_na), WAIT(ST_READY_AT_HOME, 90000), DO(expect_pct_100), END } },
+    { "homing desde el fondo, pasado del switch de fin: alcanza el tope de recorrido", { DO(past_end),
+        CMD(CMD_HOME, 1500, 0), WAIT(ST_READY_AT_HOME, 90000), DO(expect_no_fault), END } },
+    /* Búsqueda de la jeringa */
+    { "sin jeringa: la búsqueda termina en el switch de fin", {
+        CMD(CMD_HOME, 1500, 0), WAIT(ST_READY_AT_HOME, 20000), RUN(50), DO(no_plunger),
+        CMD(CMD_SEARCH_SYRINGE, 1200, 0), WAIT(ST_END_OF_TRAVEL, 90000), RUN(2000),
+        DO(expect_stopped), DO(expect_not_engaged), DO(expect_no_fault), END } },
+    { "sin jeringa y sin llegar al switch de fin: FAULT", {
+        CMD(CMD_HOME, 1500, 0), WAIT(ST_READY_AT_HOME, 20000), RUN(50), DO(no_plunger),
+        CMD(CMD_SEARCH_SYRINGE, 1200, 0), RUN(30000), DO(longer_rail), WAIT(ST_FAULT, 60000), RUN(2000),
+        DO(expect_stopped), DO(expect_not_engaged), END } },
+    { "contacto en el último ciclo de la búsqueda: no es una falla", {
+        CMD(CMD_HOME, 1500, 0), WAIT(ST_READY_AT_HOME, 20000), RUN(50), DO(no_plunger),
+        CMD(CMD_SEARCH_SYRINGE, 1200, 0), RUN(30000), DO(longer_rail), DO(contact_at_stop),
+        WAIT(ST_SYRINGE_ENGAGED, 60000), DO(expect_stopped), DO(expect_no_fault), END } },
 };
 #define SCENARIO_COUNT ((int)(sizeof(SCENARIOS) / sizeof(SCENARIOS[0])))
 

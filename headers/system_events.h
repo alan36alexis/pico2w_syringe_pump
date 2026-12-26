@@ -96,12 +96,16 @@ typedef struct {
     float mmhg;
 } DtoForce_t;
 
+// Avance o posición que no se conoce
+#define PROGRESS_UNKNOWN (-1.0f)
+
 typedef struct {
     int32_t encoder_count;
     float   position_mm;
     float   encoder_speed_ums;
     float   target_speed_ums;
-    float   progress_pct;
+    float   progress_pct;      // Operación en curso: 0 a 100, o PROGRESS_UNKNOWN
+    float   travel_pct;        // Carro: 0 = LSW_START, 100 = LSW_END, o PROGRESS_UNKNOWN
     float   correction_um;
 } DtoMotion_t;
 

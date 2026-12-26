@@ -49,11 +49,15 @@ void power_manager_on_event(const SystemEvent_t *ev) {
         s_position_mm   = ev->payload.motion.position_mm;
         taskEXIT_CRITICAL();
         break;
-    case EV_MOT_PROGRESS:
+    case EV_MOT_PROGRESS: {
+        // Solo el de la dosis: un homing posterior no debe reemplazarlo
+        Core1State_t st = cmd_gate_get_fsm_state();
+        if (st != ST_DISPENSING && st != ST_DISPENSE_COMPLETED && st != ST_KVO) break;
         taskENTER_CRITICAL();
         s_progress_pct = ev->payload.motion.progress_pct;
         taskEXIT_CRITICAL();
         break;
+    }
     default:
         break;
     }

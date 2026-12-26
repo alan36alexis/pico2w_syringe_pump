@@ -138,8 +138,8 @@ Ambas interfaces convergen en el mismo parser (`cmd_dispatch_string`) y la misma
 | `fsm_resume` | FSM: Reanudar | Tras una oclusión, termina el tramo interrumpido y los que faltan, o vuelve al KVO. |
 | `fsm_calibrate[,<VEL_MOVE>[,<VEL_SEEK>]]` | FSM: Calibrar Encoder | Secuencia de ida y vuelta a los topes para medir el recorrido máximo en encoder counts. Velocidades opcionales (0 o ausente = default). El resultado se persiste automáticamente en Flash y se recarga al boot. Ej: `fsm_calibrate,1500,800` |
 | `fsm_enc_reset` | Reset de encoder | Pone en cero la cuenta del encoder. No pasa por el gate ni cambia el estado FSM. |
-| `home_start,<VEL>` | Homing manual (Atrás) | Motor se mueve en dirección negativa a velocidad constante hasta hallar el tope físico. Ej: `home_start,1200` |
-| `home_end,<VEL>` | Homing manual (Adelante) | Motor se mueve en dirección positiva a velocidad constante hasta hallar el tope físico. Ej: `home_end,1200` |
+| `home_start,<VEL>` | Homing manual (Atrás) | Motor se mueve en dirección negativa a la velocidad indicada (um/s; 0 = 1500) hasta el final de carrera, 85 mm como máximo. Ej: `home_start,1200` |
+| `home_end,<VEL>` | Homing manual (Adelante) | Motor se mueve en dirección positiva a la velocidad indicada (um/s; 0 = 1500) hasta el final de carrera, 85 mm como máximo. Ej: `home_end,1200` |
 | `nsteps,<pasos>,<freq_hz>` | Movimiento por pasos puros | Inyecta N pasos a una frecuencia fija (Hz). Ej: `nsteps,3200,500.0` |
 | `<POSICION>,<VELOCIDAD>` | Movimiento lineal (fallback) | Mueve a la posición indicada (um) a la velocidad indicada (um/s). Se ejecuta si el payload no coincide con ningún comando anterior. Ej: `15000.0,500.0` |
 
@@ -194,7 +194,7 @@ Se usan normalmente por la consola serial (el parser es común, así que MQTT ta
 | `PRF` | Perfil de aceleración calculado (frecuencias, segmentos). |
 | `FSM` | Transiciones de estado y eventos de la FSM. |
 | `ADC` | Lecturas y umbrales del ADC (fuerza, oclusión). |
-| `PRG` | Progreso del movimiento en curso (porcentaje y posición mm). |
+| `PRG` | `p`: avance de la operación en curso (%). `car`: ubicación del carro en el recorrido (0 % = inicio, 100 % = fin). `pos`: posición en mm. `NA` = sin dato. |
 | `ENC` | Lecturas del encoder (cuentas, posición y velocidad). |
 | `MTR` / `MOT` / `TMC` | Eventos y parámetros de movimiento del motor y estado del TMC2209 (un solo filtro). |
 | `HWS` | Telemetría de hardware en tiempo real (ADC fuerza, burbuja, switches, motor). |

@@ -134,8 +134,8 @@ void logger_send_string(const char *fmt, ...) {
     CORE1_EMIT(EV_DBG_STRING, dbg_str, dto);
 }
 
-void logger_send_encoder_count(int32_t count, float position_mm) {
-    DtoMotion_t dto = { .encoder_count = count, .position_mm = position_mm };
+void logger_send_encoder_count(int32_t count, float position_mm, float travel_pct) {
+    DtoMotion_t dto = { .encoder_count = count, .position_mm = position_mm, .travel_pct = travel_pct };
     CORE1_EMIT(EV_MOT_ENCODER, motion, dto);
 }
 
@@ -158,8 +158,8 @@ void logger_send_correction_applied(float correction_um) {
     CORE1_EMIT(EV_MOT_CORRECTION, motion, dto);
 }
 
-void logger_send_motor_progress(float pct, float position_mm) {
-    DtoMotion_t dto = { .progress_pct = pct, .position_mm = position_mm };
+void logger_send_motor_progress(float pct, float position_mm, float travel_pct) {
+    DtoMotion_t dto = { .progress_pct = pct, .position_mm = position_mm, .travel_pct = travel_pct };
     CORE1_EMIT(EV_MOT_PROGRESS, motion, dto);
 }
 

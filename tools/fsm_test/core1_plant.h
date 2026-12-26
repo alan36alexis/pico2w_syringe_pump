@@ -70,7 +70,7 @@ static double force_v(void) {
     double push = P.car_um - PLUNGER_UM;     /* pico al despegar el émbolo, después roce */
     if (push > 0) v += push < 200 ? push / 500.0 : fmax(0.4 - (push - 200) / 500.0, 0.2);
     if (P.car_um > P.occlusion_um) v += (P.car_um - P.occlusion_um) / 1000.0;
-    return fmin(v, 3.29);
+    return fmax(fmin(v, 3.29), 0);
 }
 
 static void plant_1ms(void) {
@@ -198,7 +198,6 @@ void tmc2209_move_2part_profile_dma(TMC2209_t *m, float fs, uint32_t a1, float f
     double um = UM_PER_STEP / m->microsteps;
     start(m, (a1 + a2 + c + d1 + d2) * um, ft * um, true);
 }
-float tmc2209_get_move_progress_pct(TMC2209_t *m) { (void)m; return 0; }
 uint32_t tmc2209_read_drv_status(TMC2209_t *m) { (void)m; return 0; }
 uint32_t tmc2209_read_gstat(TMC2209_t *m) { (void)m; return P.gstat | P.gstat_hold; }
 void tmc2209_clear_gstat(TMC2209_t *m, uint8_t mask) { (void)m; P.gstat &= ~(uint32_t)mask; }

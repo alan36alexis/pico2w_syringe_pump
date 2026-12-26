@@ -45,6 +45,13 @@
 #define MAX_TRAVEL_ENCODER_COUNT                                               \
   150000 // Fallback; overridden by stored calibration
 
+// --- Recorrido mecánico ---
+#define HW_TRAVEL_MAX_UM 85000.0f // El carro no puede recorrer más que esto
+// Tope de los movimientos que terminan en un sensor (home, calibración, fin de recorrido, KVO).
+// Completarlo significa que el sensor no respondió. Tiene que superar el recorrido real entre
+// switches (84 mm nominales): si no, un homing desde el fondo termina en ST_FAULT.
+#define SEEK_TRAVEL_UM HW_TRAVEL_MAX_UM
+
 // --- FSM Velocities ---
 #define FSM_HOME_VELOCITY_UMS 1500.0f
 #define FSM_SEARCH_VELOCITY_UMS 1200.0f
@@ -106,8 +113,6 @@
 // dura menos de unos pocos ciclos de Core 1 puede terminar sin que la FSM lo vea.
 #define DISPENSE_MIN_SEGMENT_UM CORRECTION_DEADBAND_UM
 #define DISPENSE_MIN_SEGMENT_S 0.05f
-// KVO no tiene dosis: avanza hasta que lo cortan un comando, una oclusión o LSW_END
-#define KVO_TRAVEL_UM 105000.0f
 
 // --- Hardware Pins ---
 #define MOTOR_STEP_PIN 3

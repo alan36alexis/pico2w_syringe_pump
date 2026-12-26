@@ -118,6 +118,10 @@ typedef struct {
     int32_t   *last_encoder_a;
     int32_t   *last_encoder_b;
     int32_t   *last_speed_encoder_count;
+    /* The count is measured from LSW_START: set when it is hit, cleared by
+     * fsm_enc_reset and by an encoder stall. False at power-on. */
+    bool       position_known;
+    int32_t    travel_encoder_count;  /* LSW_START to LSW_END, set by core1_main.c */
 
     /* ---- Closed-loop ---- */
     ClosedLoopState_t *scl;
@@ -240,6 +244,23 @@ void fsm_clear_infusion(FsmCtx_t *ctx);
 
 /** @brief Avance de toda la dosis (0-100 %), sumando sus tramos. */
 float fsm_dispense_progress_pct(const FsmCtx_t *ctx);
+
+/**
+ * @brief Avance de lo que hace el motor en `state`, medido con el encoder.
+ *
+ * Hacia un final de carrera cuenta desde donde arrancó el movimiento, y solo si la posición es
+ * confiable. Buscando el émbolo o en un movimiento de banco no se sabe: PROGRESS_UNKNOWN.
+ *
+ * @return false si el estado no cambia el avance: vale el último informado (p. ej. en una oclusión).
+ */
+bool fsm_progress_pct(const FsmCtx_t *ctx, Core1State_t state, float *pct);
+
+/**
+ * @brief Ubicación del carro en el recorrido: 0 % en LSW_START, 100 % en LSW_END.
+ *
+ * No depende de la operación en curso. PROGRESS_UNKNOWN si la posición no es confiable.
+ */
+float fsm_travel_pct(const FsmCtx_t *ctx, int32_t encoder_count);
 
 /**
  * @brief Detiene el movimiento con rampa si la velocidad lo requiere.

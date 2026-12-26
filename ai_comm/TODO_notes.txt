@@ -19,8 +19,15 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-25)
     La dosis difiere 1,7 %. Unificar en una sola tabla.
 [ ] La TFT acepta dosis que no entran en el recorrido de 84 mm (visto el 2026-12-24):
     solo compara el volumen con la capacidad de la jeringa (60 mL son 108 mm) y admite
-    hasta 105 mm en modo manual. Desde el 2026-12-25 'cmd_gate' las rechaza
+    hasta 85 mm en modo manual. Desde el 2026-12-25 'cmd_gate' las rechaza
     ('exceeds_travel') y el motor no arranca; falta avisarlo en la pantalla.
+[ ] TFT y 'progress_pct' (visto el 2026-12-25; hoy no se nota, la TFT no se modifica por ahora):
+    - 'core0_main.c' muestra en la barra de infusión el avance de cualquier operación si hay datos de
+      sesión. Nadie emite 'EV_APP_SESSION_*' todavía; al integrarlo, un homing movería esa barra.
+    - La TFT hace el homing a 4000 um/s y la consola suele usar 1500. El cero se toma ~30 ms después de
+      tocar el switch: queda corrido ~0,12 mm contra ~0,03 mm (simulación). No afecta la dosis.
+[x] Homing al encender: queda manual, por decisión del usuario (2026-12-25). 'travel_pct' y
+    'progress_pct' hacia un switch valen desde el primer homing; antes se informan sin dato.
 [ ] Verificar en el equipo que la jeringa quede vacía justo en LSW_END: el volumen
     restante del dashboard lo supone (MQTT_CONTRACT.md, sección 2.2).
 [ ] Log serie: impresiones fuera del formato '@s.d TAG : k=v' (visto el 2026-12-25):
@@ -64,6 +71,9 @@ TODO - pico2w_syringe_pump          (actualizado 2026-12-25)
     - Alivio de oclusión: 'ADC_THRESH_OCC_RELEASE_V_DEFAULT' (0,3 V) es igual al umbral de
       contacto y el retroceso no pasa del punto de contacto. Con la oclusión cerca de ese
       punto puede no bajar del umbral y terminar en ST_FAULT. Definir valores con ensayos.
+    - Si la presión baja justo en el último ciclo del alivio de oclusión, gana 'iEV_TARGET_REACHED'
+      y termina en ST_FAULT aunque el alivio funcionó. El contacto ya tiene esa excepción en
+      'core1_main.c'; falta 'iEV_OCC_RELEASED'.
     - 'config_set_adc_thresholds()' acepta cualquier valor positivo: con más de 3,3 V la
       oclusión no se detecta nunca. Tampoco exige alivio < oclusión.
     - LSW_END durante ST_DISPENSING: frena, retrocede hasta soltar el switch y queda en

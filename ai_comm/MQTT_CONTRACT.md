@@ -143,6 +143,7 @@ Publicado cada **1000 ms** (1 Hz) con QoS 0. Reúne todo lo que necesita una pan
   "position_mm": 15.20,
   "speed_ums": 48.7,
   "progress_pct": 52.5,
+  "travel_pct": 31.4,
   "power_mode": "battery",
   "charging": 0,
   "battery_pct": 70,
@@ -162,7 +163,8 @@ Publicado cada **1000 ms** (1 Hz) con QoS 0. Reúne todo lo que necesita una pan
 | `pressure_mmhg` | float | mmHg | Presión hidráulica en línea |
 | `position_mm` | float | mm | Desplazamiento lineal del émbolo |
 | `speed_ums` | float | µm/s | Velocidad lineal medida |
-| `progress_pct` | float | % | Avance sobre la suma de los tramos (0.0 a 100.0); 100 durante el KVO |
+| `progress_pct` | float o `null` | % | Avance de la operación en curso. Dosis: de 0 al arrancar a 100 al terminar, sobre la suma de sus tramos; 100 durante el KVO. En homing, calibración y búsqueda del fin de recorrido, avance del carro hacia el switch, medido con el encoder. `null` si no se sabe cuánto falta: buscando la jeringa, en movimientos de banco, y hacia un switch si todavía no se tocó LSW_START desde el encendido (o tras `fsm_enc_reset` o un atasco). En los demás estados conserva el último valor |
+| `travel_pct` | float o `null` | % | Ubicación del carro, sin relación con la operación: 0 en LSW_START, 100 en LSW_END (carrera calibrada, o 84 mm nominales). `null` si todavía no se tocó LSW_START desde el encendido, tras `fsm_enc_reset` o tras un atasco |
 | `power_mode` | string | — | `line` (red), `battery` o `unknown` (sin medición válida, p. ej. placa sin PCAL9555) |
 | `charging` | int (0/1) | — | 1 = cargando (solo con red) |
 | `battery_pct` | int o `null` | % | Carga estimada por el firmware (`power_logic.c`). `null` con red: la tensión medida no es la de la batería |

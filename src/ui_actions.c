@@ -139,7 +139,7 @@ static bool ui_calculate_dispense_motion(float *target_um, float *velocity_ums) 
     }
 
     if (manual_micrometers_target_selected) {
-        if (set_micrometros <= 0 || set_micrometros > 105000) return false;
+        if (set_micrometros <= 0 || set_micrometros > (int32_t)HW_TRAVEL_MAX_UM) return false;
         *target_um = (float)set_micrometros;
         *velocity_ums = INFUSION_TEST_SPEED_UMS;
         return true;
@@ -624,8 +624,9 @@ void action_teclado_num_ok(lv_event_t *e)
             break;
 
         case input_target_t_INPUT_MICROMETROS:
-            if (valor > 0.0f && valor <= 105000.0f) {
-                set_var_set_micrometros((int32_t)valor);
+            if (valor > 0.0f) {
+                // Fuera de rango queda en 0 y no arranca: no debe infundir el volumen del otro modo
+                set_var_set_micrometros(valor <= HW_TRAVEL_MAX_UM ? (int32_t)valor : 0);
                 manual_micrometers_target_selected = true;
             } else {
                 manual_micrometers_target_selected = false;

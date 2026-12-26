@@ -175,7 +175,8 @@ fsm_dispatch(ctx, state, event):
   `EXPECTED[]`. No corre en el firmware. **Que pase es criterio de build** para cualquier
   commit que toque la tabla.
 - **Referencia de posición:** el encoder se resetea SOLO en boot, `CMD_ENC_RESET` y hit
-  de LSW_START. STOP no resetea el encoder. La calibración punta-a-punta persiste
+  de LSW_START. STOP no resetea el encoder. `position_known` indica si la cuenta está referida a LSW_START; sin eso el
+  avance hacia un switch se informa como `PROGRESS_UNKNOWN` (`fsm_progress_pct()`). La calibración punta-a-punta persiste
   `calibrated_max_encoder_count` en flash y se recarga en boot.
 
 ---

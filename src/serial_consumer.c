@@ -40,6 +40,12 @@ void serial_log(const char *tag, const char *fmt, ...) {
 
 // The ONLY place in the firmware where SystemEventID_t values are mapped to
 // human-readable strings. All other modules emit typed events — no strings.
+static const char *pct_str(float pct, char *buf, size_t len) {
+    if (pct < 0.0f) return "NA"; // PROGRESS_UNKNOWN
+    snprintf(buf, len, "%.1f", pct);
+    return buf;
+}
+
 static void print_event(const SystemEvent_t *ev) {
     switch (ev->id) {
 
@@ -149,8 +155,11 @@ static void print_event(const SystemEvent_t *ev) {
         }
         s_last_progress_ms = ev->timestamp_ms;
 #endif
-        log_line(ev->timestamp_ms, "PRG", "p=%.1f pos=%.2f",
-                 ev->payload.motion.progress_pct, ev->payload.motion.position_mm);
+        char pct[8], car[8];
+        log_line(ev->timestamp_ms, "PRG", "p=%s car=%s pos=%.2f",
+                 pct_str(ev->payload.motion.progress_pct, pct, sizeof(pct)),
+                 pct_str(ev->payload.motion.travel_pct, car, sizeof(car)),
+                 ev->payload.motion.position_mm);
         break;
     }
     case EV_MOT_CORRECTION:
